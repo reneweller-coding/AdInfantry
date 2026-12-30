@@ -16,6 +16,25 @@ constexpr int Tiers = 5;   ///< red caps, orange, black, gold and crystal: 1, 4,
 
 enum class ThemeE : uint8_t { CANYON, DESERT, GLACIER, EMBER, COUNT };
 
+/// The giants, one per world in the same order.
+enum class GiantE : uint8_t
+{
+    STONE,   ///< throws rocks
+    SAND,    ///< dives into the ground, where nothing hits him, and comes up elsewhere
+    ICE,     ///< freezes gates until they are shot free
+    FIRE     ///< throws a burning trail across the squad's ground
+};
+constexpr int Giants = 4;
+
+constexpr int Trades = 3;   ///< the specialists: sharpshooter, flamethrower, medic
+
+/// What a squad brings along into a level (the march): soldiers and specialists of every trade.
+struct PackS
+{
+    int m_soldiers = 0;
+    int m_trade[Trades] = {};
+};
+
 /// The grades: how near to a player's measured limit the column's hit points lie.
 enum class GradeE : uint8_t { EASY, NORMAL, HARD };
 constexpr int Grades = 3;
@@ -45,6 +64,7 @@ struct SegmentS
     int   m_shields = 0;         ///< a wall of shield bearers at its front
     int   m_runners = 0;         ///< quick ones who break out into the side channels, in groups
     int   m_barrels = 0;         ///< carriers of powder barrels, spread over the segment
+    int   m_giant = -1;          ///< which giant, see GiantE; -1: the one of the world
 };
 
 /// A barrier in the right channel and the gates that queue behind it.
@@ -117,6 +137,10 @@ struct LevelS
     int                   m_day = 0;           ///< the daily run's date, 20261230; 0: none
     unsigned              m_mods = 0;          ///< see ModE
     int                   m_number = 0;        ///< 1.. in the campaign
+    int                   m_stage = 0;         ///< 1.. in the march (March.h)
+    PackS                 m_pack[2];           ///< the march: what the squads bring; no soldiers: m_start counts
+    float                 m_charge = 0.35f;    ///< the air strike's charge at the start
+    float                 m_radio = 1.0f;      ///< how fast it loads
 };
 
 /// @return the campaign's levels
@@ -130,6 +154,14 @@ const std::vector<LevelS> &campaign();
  * @return the level ready for World::start()
  */
 LevelS graded( const LevelS &level, GradeE grade, int players = 1 );
+
+/**
+ * @brief A stage of the march before the chosen way changes it (March.h).
+ * @param[in] stage 1 .. 5
+ * @param[in] seed of the march: which of several left channels
+ * @return the level; its hit points are not graded
+ */
+LevelS marchStage( int stage, unsigned seed );
 
 /// @return the endless mode: its column and barriers grow while it runs (endlessSegment, endlessBarrier)
 LevelS endlessLevel();

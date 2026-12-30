@@ -5,6 +5,8 @@
  */
 #include "Settings.h"
 
+#include "Platform.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -65,8 +67,40 @@ void eachNumber( S &s, F f )
             f( "best_" + name + std::to_string( i + 1 ), s.m_bestCount[i][g], 0, Most );
         }
     }
+    for ( int g = 0; g < Grades; g++ )
+    {
+        for ( int p = 0; p < MaxPlayers; p++ )
+        {
+            const std::string best = std::string( "march_" ) + ( p ? "duo_" : "solo_" ) + GradeNames[g];
+            f( best + "_stages", s.m_marches[p][g].m_stages, 0, Stages );
+            f( best + "_soldiers", s.m_marches[p][g].m_soldiers, 0, Most );
+            f( best + "_kills", s.m_marches[p][g].m_kills, 0, Most );
+        }
+    }
+    for ( int i = 0; i < MaxDeeds; i++ ) f( "done_" + std::to_string( i + 1 ), s.m_deeds[i], 0, 1 );
     static const char *const Names[Upgrades] = { "start", "rate", "pierce", "strike", "crowbar" };
     for ( int i = 0; i < Upgrades; i++ ) f( std::string( "upgrade_" ) + Names[i], s.m_upgrade[i], 0, UpgradeMax );
+}
+
+const char *const StatNames[Stats] = { "games", "time", "wins", "gates", "barriers", "barrels", "powdered", "strikes", "fallen", "saved", "thawed", "burnt", "stone_giants", "sand_giants", "ice_giants", "fire_giants",
+                                       "days", "clean", "handmade", "duo", "best_squad", "best_blast", "best_wave", "best_crew" };
+
+/// The march that waits: f( key, value ) for each of its numbers.
+template <typename M, typename F>
+void eachMarch( M &m, F f )
+{
+    f( "stage", m.m_stage );
+    f( "players", m.m_players );
+    f( "back", m.m_back );
+    f( "fallen", m.m_fallen );
+    f( "kills", m.m_kills );
+    f( "time", m.m_time );
+    for ( int p = 0; p < MaxPlayers; p++ )
+    {
+        const std::string squad = "squad" + std::to_string( p + 1 );
+        f( squad, m.m_pack[p].m_soldiers );
+        for ( int t = 0; t < Trades; t++ ) f( squad + "_trade" + std::to_string( t + 1 ), m.m_pack[p].m_trade[t] );
+    }
 }
 
 } // namespace
@@ -118,6 +152,18 @@ bool SettingsS::keepDay( int day, int players, const RunS &run )
     const bool better = run.m_kills > best.m_kills;
     if ( better ) best = run;
     if ( m_days.size() > size_t( KeptDays ) ) m_days.resize( size_t( KeptDays ) );
+    return better;
+}
+
+bool SettingsS::keepMarch( const MarchS &march )
+{
+    MarchBestS now;
+    now.m_stages = std::min( march.m_stage - 1, Stages );
+    now.m_soldiers = march.soldiers();
+    now.m_kills = march.m_kills;
+    MarchBestS &best = m_marches[march.m_players - 1][int( march.m_grade )];
+    const bool  better = now.m_stages > best.m_stages || ( now.m_stages == best.m_stages && ( now.m_soldiers > best.m_soldiers || ( now.m_soldiers == best.m_soldiers && now.m_kills > best.m_kills ) ) );
+    if ( better ) best = now;
     return better;
 }
 
@@ -177,6 +223,26 @@ bool SettingsS::load( const std::string &file )
         if ( day > 20000000 && r.m_kills > 0 ) keepDay( day, std::string( who ) == "duo" ? 2 : 1, r );
     }
     if ( values.count( "total_kills" ) ) m_totalKills = std::max( 0LL, values["total_kills"] );
+    for ( int i = 0; i < Stats; i++ )
+    {
+        const auto it = values.find( std::string( "stat_" ) + StatNames[i] );
+        if ( it != values.end() ) m_stat[i] = std::min( std::max( 0LL, it->second ), 1000000000000000LL );
+    }
+    // The march that waits; one that makes no sense is none.
+    MarchS m;
+    eachMarch( m, [&values]( const std::string &key, int &v )
+    {
+        const auto it = values.find( "march_now_" + key );
+        if ( it != values.end() ) v = int( std::min( std::max( it->second, 0LL ), 2000000000LL ) );
+    } );
+    const long long grade = values.count( "march_now_grade" ) ? values["march_now_grade"] : -1, route = values.count( "march_now_route" ) ? values["march_now_route"] : -1;
+    m.m_grade = GradeE( std::min( std::max( grade, 0LL ), (long long)Grades - 1 ) );
+    m.m_route = RouteE( std::min( std::max( route, 0LL ), (long long)Routes ) );
+    m.m_seed = unsigned( values.count( "march_now_seed" ) ? values["march_now_seed"] : 1 );
+    for ( PackS &p : m.m_pack ) for ( int &t : p.m_trade ) t = std::min( t, MaxTrade );
+    bool good = m.m_stage >= 1 && m.m_stage <= Stages && m.m_players >= 1 && m.m_players <= MaxPlayers && grade >= 0;
+    for ( int p = 0; p < m.m_players && good && m.m_stage > 1; p++ ) good = m.m_pack[p].m_soldiers > 0;
+    if ( good ) m_march = m;
     // More spent than won (an edited file): the equipment goes back.
     if ( starsSpent() > starsWon() ) std::fill( std::begin( m_upgrade ), std::end( m_upgrade ), 0 );
     return true;
@@ -188,7 +254,7 @@ bool SettingsS::save( const std::string &file ) const
     out << "# Headcount " << HEADCOUNT_VERSION << "\n";
     eachNumber( *this, [&out]( const std::string &key, const int &v, int, int )
     {
-        if ( v != 0 || ( key.rfind( "tasks", 0 ) != 0 && key.rfind( "best", 0 ) != 0 ) ) out << key << "=" << v << "\n";
+        if ( v != 0 || ( key.rfind( "tasks", 0 ) != 0 && key.rfind( "best", 0 ) != 0 && key.rfind( "march", 0 ) != 0 && key.rfind( "done", 0 ) != 0 ) ) out << key << "=" << v << "\n";
     } );
     for ( const DayS &d : m_days )
     {
@@ -200,6 +266,12 @@ bool SettingsS::save( const std::string &file ) const
         }
     }
     out << "total_kills=" << m_totalKills << "\n";
+    for ( int i = 0; i < Stats; i++ ) if ( m_stat[i] ) out << "stat_" << StatNames[i] << "=" << m_stat[i] << "\n";
+    if ( m_march.m_stage > 0 )
+    {
+        eachMarch( m_march, [&out]( const std::string &key, const int &v ) { out << "march_now_" << key << "=" << v << "\n"; } );
+        out << "march_now_grade=" << int( m_march.m_grade ) << "\nmarch_now_route=" << int( m_march.m_route ) << "\nmarch_now_seed=" << m_march.m_seed << "\n";
+    }
     const std::filesystem::path path = pathOf( file ), fresh = pathOf( file + ".new" );
     {
         std::ofstream f( fresh, std::ios::binary );
@@ -215,6 +287,7 @@ std::string settingsFolder( const std::string &given )
 {
     std::string dir = given;
     if ( dir.empty() && std::getenv( "HEADCOUNT_SETTINGS_DIR" ) ) dir = std::getenv( "HEADCOUNT_SETTINGS_DIR" );
+    if ( dir.empty() ) dir = appFolder();   // Android's place for it
     if ( dir.empty() )
     {
 #ifdef _WIN32

@@ -6,6 +6,8 @@
  */
 #include "Rumble.h"
 
+#include "Platform.h"
+
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -170,6 +172,12 @@ void rumbleEnable( bool on )
 void rumble( float strong, float weak, float seconds )
 {
     if ( !g_on || seconds <= 0.0f ) return;
+    if ( onAndroid() )
+    {
+        // The phone itself, and only for what matters: a motor that never rests is a nuisance in the hand.
+        if ( std::max( strong, weak ) >= 0.45f ) vibrate( std::max( strong, weak ), std::min( 0.5f * seconds, 0.25f ) );
+        return;
+    }
     g_knocks.push_back( { std::clamp( strong, 0.0f, 1.0f ), std::clamp( weak, 0.0f, 1.0f ), seconds, seconds } );
     if ( g_knocks.size() > 16 ) g_knocks.erase( g_knocks.begin() );
 }

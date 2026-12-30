@@ -92,16 +92,18 @@ private:
     void     drawInstances( const GpuMeshS &mesh, const std::vector<InstanceS> &all );
     void     lights( unsigned program );
     void     sprite( int which, Vector3 at, float size, float angle, const float color[4], float glow, bool flat );
+    void     strip( float x, float s0, float s1, float half, const float color[4], float glow );
+    void     fire( const World &world, const ViewS &view );
     void     streak( Vector3 a, Vector3 b, float width, const float color[4] );
     void     text3d( const std::string &text, Vector3 at, float height, const float color[4], Vector3 right, Vector3 up, float room = 3.4f );
     void     gatherSquads( const World &world, const ViewS &view );
     void     gate( const GateS &g, float side, const ViewS &view );
-    void     bar3d( Vector3 at, float width, float height, float share );
+    void     bar3d( Vector3 at, float width, float height, float share, bool ice = false );
     void     flush( std::vector<SpriteVertexS> &batch, unsigned texture );
     void     ambience( const World &world, const ViewS &view );
 
     unsigned m_figure = 0, m_shadowProgram = 0, m_canyon = 0, m_sky = 0, m_spriteProgram = 0;
-    GpuMeshS m_squad[Ranks], m_trade[Trades], m_crowd[3], m_brute[2], m_shield[3], m_runner[2], m_carrier[2], m_boss, m_rock, m_flag, m_gate, m_halfGate, m_barrier, m_door, m_banner, m_bomb, m_canyonMesh;
+    GpuMeshS m_squad[Ranks], m_trade[Trades], m_crowd[3], m_brute[2], m_shield[3], m_runner[2], m_carrier[2], m_giant[Giants], m_rock[Giants], m_mound, m_ice[2], m_flag, m_gate, m_halfGate, m_barrier, m_door, m_banner, m_bomb, m_canyonMesh;
     unsigned m_instances = 0, m_spriteVao = 0, m_spriteVbo = 0, m_emptyVao = 0;
     unsigned m_shadowFbo = 0, m_shadowMap = 0;
     int      m_shadowSize = 0;
@@ -111,6 +113,11 @@ private:
     std::map<char, Rectangle> m_glyphPlace;
     std::map<char, float>     m_glyphWidth;
     int      m_triangles = 0;
+#if defined( HEADCOUNT_GLES )
+    bool     m_timed = false;            ///< the timer queries work (an extension there)
+#else
+    bool     m_timed = true;
+#endif
     unsigned m_clocks[4] = {};           ///< timer queries, one per picture in turn
     int      m_clock = 0;                ///< pictures asked for so far
     float    m_gpuTime = 0.0f;

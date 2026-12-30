@@ -134,13 +134,21 @@ MeshBuilder carrierMesh( int detail );
 MeshBuilder bruteMesh( int detail );
 
 /// The giant.
-MeshBuilder bossMesh();
+/// @param[in] kind 0 stone, 1 sand, 2 ice, 3 fire, as GiantE counts them
+MeshBuilder bossMesh( int kind );
 
 /// A gate's panel; its colour comes from the instance. @param[in] half half its width in metres
 MeshBuilder gateMesh( float half );
 
 /// The giant's stone, about 1 m in radius.
-MeshBuilder rockMesh();
+/// What a giant throws. @param[in] kind 0 a rock, 1 a lump of sandstone, 2 a ball of ice, 3 glowing slag
+MeshBuilder rockMesh( int kind );
+
+/// The heap of earth that wanders where the sand giant digs.
+MeshBuilder moundMesh();
+
+/// Ice grown over a gate. @param[in] half half the gate's width
+MeshBuilder iceMesh( float half );
 
 /// A little flag on a pole: here a beaten squad comes back.
 MeshBuilder flagMesh();

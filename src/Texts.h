@@ -5,7 +5,8 @@
  */
 #pragma once
 
-#include "World.h"
+#include "March.h"
+#include "Settings.h"
 
 #include <raylib.h>
 
@@ -13,6 +14,21 @@
 
 namespace headcount
 {
+
+const char *gradeName( int grade );
+Color       gradeColor( int grade );
+const char *themeName( ThemeE theme );
+Color       themeColor( ThemeE theme );
+const char *giantName( GiantE giant );
+/// @return one sentence on how a giant fights
+const char *giantText( GiantE giant );
+
+/// A way of the march: its name, what it brings and what it costs.
+const char *routeName( RouteE route );
+std::string routeGain( const MarchS &march, RouteE route );
+const char *routeCost( RouteE route );
+/// @return the card whose picture a way shows
+CardE       routeCard( RouteE route );
 
 const char *cardName( CardE card );
 const char *cardText( CardE card );
@@ -35,6 +51,9 @@ std::string taskText( const LevelS &level );
 std::string taskValue( const LevelS &level, int value );
 /// @return the task asks for no more than its number
 bool taskIsLimit( TaskE task );
+
+/// @return a daily run as a text to pass on, two lines. @param[in] day the date @param[in] run its result @param[in] players 1 or 2
+std::string dailyText( int day, const RunS &run, int players );
 
 /// @return 65 -> 1:05
 std::string clockText( int seconds );

@@ -6,7 +6,9 @@
 #include "Game.h"
 
 #include "Assets.h"
+#include "Deeds.h"
 #include "Lang.h"
+#include "Platform.h"
 #include "Rumble.h"
 #include "Texts.h"
 #include "Ui.h"
@@ -24,38 +26,6 @@ namespace headcount
 
 namespace
 {
-
-const char *gradeName( int g )
-{
-    return g == 0 ? L( "Leicht", "Easy" ) : g == 1 ? L( "Normal", "Normal" ) : L( "Schwer", "Hard" );
-}
-
-Color gradeColor( int g )
-{
-    return g == 0 ? Green : g == 1 ? Blue : Red;
-}
-
-const char *themeName( ThemeE t )
-{
-    switch ( t )
-    {
-    case ThemeE::CANYON: return L( "Schlucht", "Canyon" );
-    case ThemeE::DESERT: return L( "Wüste", "Desert" );
-    case ThemeE::GLACIER: return L( "Gletscher", "Glacier" );
-    default: return L( "Glut", "Embers" );
-    }
-}
-
-Color themeColor( ThemeE t )
-{
-    switch ( t )
-    {
-    case ThemeE::CANYON: return { 128, 134, 150, 255 };
-    case ThemeE::DESERT: return { 206, 142, 70, 255 };
-    case ThemeE::GLACIER: return { 96, 162, 220, 255 };
-    default: return { 176, 60, 40, 255 };
-    }
-}
 
 /// @return the gamepad in use, -1 for none
 int pad()
@@ -139,7 +109,7 @@ Game::NavS Game::readNav( float dt )
     }
     else held = false;
     n.m_ok = IsKeyPressed( KEY_ENTER ) || IsKeyPressed( KEY_KP_ENTER ) || IsKeyPressed( KEY_SPACE ) || padPressed( GAMEPAD_BUTTON_RIGHT_FACE_DOWN );
-    n.m_back = IsKeyPressed( KEY_ESCAPE ) || IsKeyPressed( KEY_BACKSPACE ) || padPressed( GAMEPAD_BUTTON_RIGHT_FACE_RIGHT );
+    n.m_back = IsKeyPressed( KEY_ESCAPE ) || IsKeyPressed( KEY_BACK ) || IsKeyPressed( KEY_BACKSPACE ) || padPressed( GAMEPAD_BUTTON_RIGHT_FACE_RIGHT );
     n.m_prev = IsKeyPressed( KEY_Q ) || padPressed( GAMEPAD_BUTTON_LEFT_TRIGGER_1 );
     n.m_next = IsKeyPressed( KEY_E ) || padPressed( GAMEPAD_BUTTON_RIGHT_TRIGGER_1 );
     n.m_other = IsKeyPressed( KEY_R ) || padPressed( GAMEPAD_BUTTON_RIGHT_FACE_UP );
@@ -153,7 +123,96 @@ Game::NavS Game::readNav( float dt )
     return n;
 }
 
+Rectangle Game::strikeSpot( int player ) const
+{
+    // The dial's middle and radius in units; for fingers it is larger, and of two players each has one.
+    if ( !m_touch ) return { uiWidth() - 78.0f, 636.0f, 50.0f, 50.0f };
+    const float r = 66.0f;
+    return { m_world.players() > 1 && player == 0 ? r + 34.0f : uiWidth() - r - 34.0f, 720.0f - r - 32.0f, r, r };
+}
+
+void Game::readFingers()
+{
+    // Everything that touches the screen now; a computer's mouse is one finger.
+    struct TouchS
+    {
+        int     m_id;
+        Vector2 m_at;
+    };
+    std::vector<TouchS> now;
+    if ( onAndroid() )
+    {
+        for ( int i = 0; i < GetTouchPointCount(); i++ ) now.push_back( { GetTouchPointId( i ), GetTouchPosition( i ) } );
+    }
+    else if ( IsMouseButtonDown( MOUSE_BUTTON_LEFT ) ) now.push_back( { 0, GetMousePosition() } );
+
+    m_pauseTap = false;
+    for ( bool &tap : m_strikeTap ) tap = false;
+    std::erase_if( m_fingers, [&]( const FingerS &f ) { return std::none_of( now.begin(), now.end(), [&]( const TouchS &t ) { return t.m_id == f.m_id; } ); } );
+    const bool plays = m_page == PageE::PLAY && !m_scene;
+    if ( !plays ) for ( bool &going : m_going ) going = false;
+    const int   players = m_world.players();
+    const float mm = screenDpi() / 25.4f;   // pixels
+    for ( const TouchS &t : now )
+    {
+        auto       f = std::find_if( m_fingers.begin(), m_fingers.end(), [&]( const FingerS &a ) { return a.m_id == t.m_id; } );
+        const bool fresh = f == m_fingers.end();
+        if ( fresh ) f = m_fingers.insert( m_fingers.end(), FingerS{ t.m_id } );
+        f->m_at = t.m_at;
+        if ( !plays )
+        {
+            f->m_player = -1;
+            continue;
+        }
+        if ( fresh )
+        {
+            // The buttons take a finger for themselves, and they are easy to hit.
+            const Vector2 u{ ( t.m_at.x - uiLeft() ) / uiScale(), t.m_at.y / uiScale() };
+            if ( u.x < 100.0f && u.y < 92.0f )
+            {
+                m_pauseTap = f->m_taken = true;
+                continue;
+            }
+            for ( int p = 0; p < players && !f->m_taken; p++ )
+            {
+                const Rectangle c = strikeSpot( p );
+                if ( std::hypot( u.x - c.x, u.y - c.y ) > 1.4f * c.width ) continue;
+                m_strikeTap[p] = f->m_taken = true;
+            }
+        }
+        if ( f->m_taken ) continue;
+        if ( f->m_player < 0 )
+        {
+            // A new hand on the squad: where the finger lands does not matter, only where it goes.
+            f->m_player = players > 1 && t.m_at.x > 0.5f * float( GetScreenWidth() ) ? 1 : 0;
+            f->m_from = t.m_at.x;
+            f->m_lane = m_world.squad( f->m_player ).m_x;
+            for ( FingerS &o : m_fingers ) if ( &o != &*f && o.m_player == f->m_player ) o.m_taken = true;
+        }
+        // 24 millimetres lead from the middle to the wall; beyond it the finger takes the squad along at once when it turns.
+        const float way = ( t.m_at.x - f->m_from ) / mm * ( SquadReach / 24.0f ), to = std::min( std::max( f->m_lane + way, -SquadReach ), SquadReach );
+        f->m_lane = to - way;
+        if ( std::fabs( to - m_goal[f->m_player] ) > 0.01f || fresh ) m_going[f->m_player] = std::fabs( way ) > 0.05f || m_going[f->m_player];
+        m_goal[f->m_player] = to;
+    }
+    // Lifted, the finger lets the squad finish its way.
+    for ( int p = 0; p < players; p++ ) if ( m_going[p] && std::fabs( m_world.squad( p ).m_x - m_goal[p] ) < 0.04f && now.empty() ) m_going[p] = false;
+}
+
 void Game::readPlay( InputS out[MaxPlayers] )
+{
+    readKeys( out );
+    if ( !m_touch ) return;
+    for ( int p = 0; p < m_world.players(); p++ )
+    {
+        out[p].m_strike = out[p].m_strike || m_strikeTap[p];
+        if ( out[p].m_move != 0.0f || !m_going[p] ) continue;
+        out[p].m_hasTarget = true;
+        out[p].m_target = m_goal[p];
+    }
+}
+
+void Game::readKeys( InputS out[MaxPlayers] )
 {
     auto key = []( int a, int b ) { return ( IsKeyDown( b ) ? 1.0f : 0.0f ) - ( IsKeyDown( a ) ? 1.0f : 0.0f ); };
     if ( m_world.players() == 1 )
@@ -164,12 +223,12 @@ void Game::readPlay( InputS out[MaxPlayers] )
         if ( padDown( GAMEPAD_BUTTON_LEFT_FACE_RIGHT ) ) in.m_move = 1.0f;
         const float x = bent( padStick().x );
         if ( x != 0.0f ) in.m_move = x;
-        if ( in.m_move == 0.0f && IsMouseButtonDown( MOUSE_BUTTON_LEFT ) )
+        if ( !m_touch && in.m_move == 0.0f && IsMouseButtonDown( MOUSE_BUTTON_LEFT ) )
         {
             in.m_hasTarget = true;
             in.m_target = m_renderer.laneAt( GetMousePosition().x / float( std::max( 1, GetScreenWidth() ) ) );
         }
-        in.m_strike = IsKeyPressed( KEY_SPACE ) || IsKeyPressed( KEY_ENTER ) || IsKeyPressed( KEY_UP ) || IsMouseButtonPressed( MOUSE_BUTTON_RIGHT )
+        in.m_strike = IsKeyPressed( KEY_SPACE ) || IsKeyPressed( KEY_ENTER ) || IsKeyPressed( KEY_UP ) || ( !m_touch && IsMouseButtonPressed( MOUSE_BUTTON_RIGHT ) )   // a second finger is raylib's right button
                       || padPressed( GAMEPAD_BUTTON_RIGHT_FACE_DOWN ) || padPressed( GAMEPAD_BUTTON_RIGHT_FACE_LEFT ) || padPressed( GAMEPAD_BUTTON_RIGHT_TRIGGER_1 )
                       || padPressed( GAMEPAD_BUTTON_RIGHT_TRIGGER_2 );
         return;
@@ -216,8 +275,10 @@ void Game::open( PageE page )
     m_focus = 0;
     m_click = false;
     if ( page == PageE::LEVELS ) m_focus = std::max( 0, std::min( m_level, m_settings.open( int( campaign().size() ) ) - 1 ) );
-    if ( page == PageE::TITLE || page == PageE::LEVELS || page == PageE::ENDLESS || page == PageE::DAILY )
+    if ( page == PageE::ROUTE ) m_focus = 1;
+    if ( page == PageE::TITLE || page == PageE::LEVELS || page == PageE::ENDLESS || page == PageE::DAILY || page == PageE::MARCH )
     {
+        countGame();
         if ( !m_scene ) beginScene();
     }
 }
@@ -239,9 +300,15 @@ void Game::beginScene()
 void Game::begin( const LevelS &level )
 {
     // The daily run is the same for everybody: seed and world from the date, no equipment.
+    // A march's stage that is begun again is the same one, too.
+    countGame();
     m_scene = false;
+    m_counted = false;
     m_base = level;
-    m_world.start( level, level.m_day ? UpgradesS{} : m_settings.upgrades(), level.m_day ? unsigned( level.m_day ) : unsigned( m_clock * 1000.0f ) + 1u, m_settings.m_players );
+    const unsigned seed = level.m_day ? unsigned( level.m_day ) : level.m_stage ? m_settings.m_march.m_seed * 11u + unsigned( level.m_stage ) : unsigned( m_clock * 1000.0f ) + 1u;
+    m_world.start( level, level.m_day ? UpgradesS{} : m_settings.upgrades(), seed, m_settings.m_players );
+    m_met = 0;
+    m_metTime = 0.0f;
     for ( int p = 0; p < MaxPlayers; p++ ) m_bots[p] = Bot( SkillE::GOOD, 7u + unsigned( p ), p );
     m_effects.clear();
     m_renderer.cut();
@@ -278,10 +345,30 @@ void Game::finish()
 {
     const LevelS &l = m_world.level();
     const int     g = int( l.m_grade ), p = m_world.players() - 1;
-    m_settings.m_totalKills += m_world.kills();
+    countGame();
     m_record = false;
     m_starsNow = m_starsHad = 0;
-    if ( l.m_endless )
+    PageE next = PageE::RESULT;
+    if ( l.m_stage )
+    {
+        // The survivors go on, or the march is over.
+        MarchS &m = m_settings.m_march;
+        arrive( m, m_world );
+        if ( m_world.state() == StateE::WON && m.m_stage <= Stages )
+        {
+            m_settings.keepMarch( m );
+            next = PageE::ROUTE;
+        }
+        else
+        {
+            if ( m_world.state() != StateE::WON ) for ( PackS &pack : m.m_pack ) pack.m_soldiers = 0;
+            m_record = m_settings.m_marches[p][g].m_kills > 0;
+            m_record = m_settings.keepMarch( m ) && m_record;
+            m_marched = m;
+            m = MarchS{};
+        }
+    }
+    else if ( l.m_endless )
     {
         RunS run;
         run.m_kills = m_world.kills();
@@ -291,6 +378,7 @@ void Game::finish()
         if ( l.m_day )
         {
             const int before = m_settings.day( l.m_day, p + 1 ).m_kills;
+            if ( own() && m_world.kills() > 0 && m_settings.day( l.m_day, 1 ).m_kills + m_settings.day( l.m_day, 2 ).m_kills == 0 ) m_settings.m_stat[int( StatE::DAYS )] = std::max( m_settings.m_stat[int( StatE::DAYS )], (long long)m_settings.m_days.size() ) + 1;
             m_record = m_settings.keepDay( l.m_day, p + 1, run ) && before > 0;
         }
         else if ( run.m_kills > best.m_kills )
@@ -308,10 +396,11 @@ void Game::finish()
         m_record = m_settings.m_bestCount[i][g] > 0 && m_world.count() > m_settings.m_bestCount[i][g];
         m_settings.m_bestCount[i][g] = std::max( m_settings.m_bestCount[i][g], m_world.count() );
     }
+    if ( own() ) tellDeeds( m_settings );
     save();
-    m_page = PageE::RESULT;
+    m_page = next;
     m_pageTime = 0.0f;
-    m_focus = 0;
+    m_focus = next == PageE::ROUTE ? 1 : 0;
 }
 
 void Game::save()
@@ -366,13 +455,14 @@ void Game::update( float dt )
     m_pageTime += dt;
     m_nav = readNav( dt );
     if ( m_launch.m_hidden ) m_nav = NavS{};   // a test run does not listen to the user's keys
-    if ( IsKeyPressed( KEY_F11 ) && !m_launch.m_hidden ) toggleFullscreen();
+    else if ( m_touch ) readFingers();
+    if ( IsKeyPressed( KEY_F11 ) && !m_launch.m_hidden && !onAndroid() ) toggleFullscreen();
     if ( IsKeyPressed( KEY_F3 ) && !m_launch.m_hidden ) m_settings.m_fps = !m_settings.m_fps;
 
     // The world: the player's, or the scene behind the menus.
     // An endless game given up stands still behind its result.
     const bool over = m_world.state() != StateE::RUNNING;
-    const bool running = m_page == PageE::PLAY || m_page == PageE::CARDS || ( m_page == PageE::RESULT && over ) || ( m_scene && m_page != PageE::PAUSE );
+    const bool running = m_page == PageE::PLAY || m_page == PageE::CARDS || ( ( m_page == PageE::RESULT || m_page == PageE::ROUTE ) && over ) || ( m_scene && m_page != PageE::PAUSE );
     m_wave = std::max( 0.0f, m_wave - dt );
     if ( running )
     {
@@ -454,13 +544,28 @@ void Game::update( float dt )
         m_warn += ( ( danger && !m_scene ? 1.0f : 0.0f ) - m_warn ) * std::min( 1.0f, 5.0f * dt );
     }
 
+    lookForDeeds( dt );
+
+    // The first giant of every kind introduces himself.
+    if ( !m_scene && m_page == PageE::PLAY && m_world.state() == StateE::RUNNING )
+    {
+        m_metTime -= dt;
+        for ( const BossS &b : m_world.bosses() )
+        {
+            if ( b.m_s > 72.0f || m_metTime > 0.0f || m_met >> int( b.m_kind ) & 1u ) continue;
+            m_met |= 1u << int( b.m_kind );
+            m_metKind = b.m_kind;
+            m_metTime = 6.0f;
+        }
+    }
+
     // Sound around it.
     float crowd = 0.0f;
     if ( !m_scene && ( m_page == PageE::PLAY || m_page == PageE::CARDS ) && !m_world.enemies().empty() ) crowd = std::min( 1.0f, 0.25f + 8.0f / ( 6.0f + std::max( 0.0f, m_world.front() ) ) );
     bool boss = false;
     for ( const BossS &b : m_world.bosses() ) boss = boss || b.m_s < 75.0f;
     if ( m_scene ) m_audio.mood( MoodE::MENU );
-    else if ( m_page == PageE::RESULT || m_world.state() != StateE::RUNNING ) m_audio.mood( MoodE::SILENT );
+    else if ( m_page == PageE::RESULT || m_page == PageE::ROUTE || m_world.state() != StateE::RUNNING ) m_audio.mood( MoodE::SILENT );
     else m_audio.mood( boss ? MoodE::BOSS : int( m_world.level().m_theme ) % 2 ? MoodE::BATTLE_B : MoodE::BATTLE_A );
     m_audio.update( dt, crowd );
     rumbleUpdate( dt );
@@ -471,7 +576,8 @@ void Game::update( float dt )
 bool Game::button( const std::string &text, float x, float y, float w, float h, int index, float size )
 {
     const Vector2 m = uiMouse();
-    const bool    over = m.x >= x && m.x < x + w && m.y >= y && m.y < y + h;
+    const float   more = m_touch ? 4.0f : 0.0f;   // a finger may miss a little
+    const bool    over = m.x >= x - more && m.x < x + w + more && m.y >= y - more && m.y < y + h + more;
     const bool    moved = std::fabs( m.x - m_lastMouse.x ) + std::fabs( m.y - m_lastMouse.y ) > 0.5f;
     if ( over && moved && !m_launch.m_hidden && m_focus != index )
     {
@@ -490,42 +596,72 @@ void Game::drawHints( const std::string &hints )
     write( hints, 0.5f * uiWidth(), 688.0f, 17.0f, Fade( Paper, 0.75f ), AlignE::CENTER, 0.6f );
 }
 
+bool Game::backTap( const std::string &text )
+{
+    if ( !m_touch ) return false;
+    const float   w = std::max( 150.0f, textWidth( text, 24.0f ) + 44.0f );
+    const Vector2 m = uiMouse();
+    panel( 24.0f, 652.0f, w, 54.0f, Fade( Color{ 24, 30, 50, 255 }, 0.9f ), 12.0f, Fade( Paper, 0.3f ), 1.5f );
+    write( text, 24.0f + 0.5f * w, 667.0f, 24.0f, Paper, AlignE::CENTER, 0.4f );
+    return !m_launch.m_hidden && IsMouseButtonPressed( MOUSE_BUTTON_LEFT ) && m.x < 34.0f + w && m.y > 644.0f;
+}
+
 void Game::drawTitle()
 {
     const float w = uiWidth();
-    DrawRectangleGradientH( 0, 0, int( 0.62f * float( GetScreenWidth() ) ), GetScreenHeight(), Fade( Ink, 0.82f ), Fade( Ink, 0.0f ) );
+    DrawRectangleGradientH( -int( uiLeft() ), 0, int( 0.62f * float( GetScreenWidth() ) ), GetScreenHeight(), Fade( Ink, 0.82f ), Fade( Ink, 0.0f ) );
     const float swing = 3.0f * std::sin( 1.4f * m_clock );
     write( "HEAD", 64.0f, 70.0f + swing, 118.0f, Blue );
     write( "COUNT", 64.0f + textWidth( "HEAD", 118.0f ) + 4.0f, 70.0f - swing, 118.0f, Red );
     write( L( "Einer gegen zwanzigtausend.", "One against twenty thousand." ), 70.0f, 192.0f, 25.0f, Paper, AlignE::LEFT, 0.8f );
-    const char *const items[] = { L( "Feldzug", "Campaign" ), L( "Endlos", "Endless" ), L( "Tageslauf", "Daily run" ), L( "Ausrüstung", "Equipment" ), L( "So geht's", "How to play" ), L( "Optionen", "Options" ),
-                                  L( "Beenden", "Quit" ) };
-    if ( m_nav.m_up ) m_focus = ( m_focus + 6 ) % 7;
-    if ( m_nav.m_down ) m_focus = ( m_focus + 1 ) % 7;
+    const char *const items[] = { L( "Feldzug", "Campaign" ), L( "Durchmarsch", "The march" ), L( "Endlos", "Endless" ), L( "Tageslauf", "Daily run" ), L( "Ausrüstung", "Equipment" ), L( "Erfolge", "Achievements" ),
+                                  L( "So geht's", "How to play" ), L( "Optionen", "Options" ), L( "Beenden", "Quit" ) };
+    const int         n = m_touch ? 8 : 9;   // a phone's app is left by the system's own button
+    // For fingers two columns of large buttons.
+    const float bw = m_touch ? 300.0f : 330.0f, bh = m_touch ? 84.0f : 42.0f, step = m_touch ? 94.0f : 47.5f;
+    if ( m_nav.m_up ) m_focus = ( m_focus + n - 1 ) % n;
+    if ( m_nav.m_down ) m_focus = ( m_focus + 1 ) % n;
     if ( m_nav.m_up || m_nav.m_down ) m_audio.play( SoundE::MOVE );
     int chosen = -1;
-    for ( int i = 0; i < 7; i++ )
+    for ( int i = 0; i < n; i++ )
     {
-        const float y = 246.0f + 59.0f * float( i );
-        if ( button( items[i], 66.0f, y, 330.0f, 50.0f, i ) ) chosen = i;
-        if ( i != 2 ) continue;
-        // Whether today's run is still to be played.
-        const RunS done = m_settings.day( day(), m_settings.m_players );
-        write( done.m_kills ? L( "Welle ", "Wave " ) + std::to_string( done.m_wave ) : std::string( L( "heute offen", "open today" ) ), 412.0f, y + 14.0f, 20.0f, done.m_kills ? Paper : Gold, AlignE::LEFT, 0.7f );
+        const float x = 66.0f + ( m_touch ? ( bw + 14.0f ) * float( i / 4 ) : 0.0f ), y = ( m_touch ? 266.0f : 240.0f ) + step * float( m_touch ? i % 4 : i );
+        if ( button( items[i], x, y, bw, bh, i, m_touch ? 31.0f : 26.0f ) ) chosen = i;
+        // What waits there.
+        std::string note;
+        bool        news = false;
+        if ( i == 1 && m_settings.m_march.m_stage > 0 )
+        {
+            note = std::string( L( "Etappe ", "stage " ) ) + std::to_string( m_settings.m_march.m_stage ) + L( " wartet", " waits" );
+            news = true;
+        }
+        if ( i == 3 )
+        {
+            const RunS done = m_settings.day( day(), m_settings.m_players );
+            note = done.m_kills ? L( "Welle ", "Wave " ) + std::to_string( done.m_wave ) : std::string( L( "heute offen", "open today" ) );
+            news = !done.m_kills;
+        }
+        if ( i == 5 )
+        {
+            int won = 0;
+            for ( int d = 0; d < Deeds; d++ ) won += deedDone( DeedE( d ), m_settings ) ? 1 : 0;
+            note = std::to_string( won ) + " / " + std::to_string( Deeds );
+        }
+        if ( note.empty() ) continue;
+        if ( m_touch ) write( note, x + 0.5f * bw, y + bh - 21.0f, 17.0f, news ? Gold : Paper, AlignE::CENTER, 0.5f );
+        else write( note, x + bw + 16.0f, y + 10.0f, 20.0f, news ? Gold : Paper, AlignE::LEFT, 0.7f );
     }
     if ( chosen >= 0 ) m_audio.play( SoundE::OK );
     m_from = PageE::TITLE;
-    if ( chosen == 0 ) open( PageE::LEVELS );
-    if ( chosen == 1 ) open( PageE::ENDLESS );
-    if ( chosen == 2 ) open( PageE::DAILY );
-    if ( chosen == 3 ) open( PageE::UPGRADES );
-    if ( chosen == 4 )
+    static const PageE Pages[] = { PageE::LEVELS, PageE::MARCH, PageE::ENDLESS, PageE::DAILY, PageE::UPGRADES, PageE::DEEDS, PageE::HELP, PageE::OPTIONS };
+    if ( chosen == 6 ) m_helpPage = 0;
+    if ( chosen >= 0 && chosen < 8 ) open( Pages[chosen] );
+    if ( chosen == 8 ) m_quit = true;
+    if ( onAndroid() && m_nav.m_back && m_pageTime > 0.3f )
     {
-        m_helpPage = 0;
-        open( PageE::HELP );
+        save();
+        toBackground();
     }
-    if ( chosen == 5 ) open( PageE::OPTIONS );
-    if ( chosen == 6 ) m_quit = true;
     star( w - 150.0f, 48.0f, 17.0f, true );
     write( std::to_string( m_settings.starsWon() ), w - 124.0f, 31.0f, 34.0f, Gold );
     write( std::string( "Version " ) + HEADCOUNT_VERSION, w - 24.0f, 690.0f, 16.0f, Fade( Paper, 0.6f ), AlignE::RIGHT, 0.5f );
@@ -534,7 +670,7 @@ void Game::drawTitle()
 void Game::drawGrades( float y )
 {
     // Three tabs; Q and E or the shoulder buttons change them from anywhere on the page.
-    const float w = uiWidth(), tab = 190.0f, x0 = 0.5f * w - 1.5f * tab - 8.0f;
+    const float w = uiWidth(), tab = 190.0f, x0 = 0.5f * w - 1.5f * tab - 8.0f, more = m_touch ? 10.0f : 0.0f;
     if ( m_nav.m_prev || m_nav.m_next )
     {
         m_settings.m_grade = ( m_settings.m_grade + ( m_nav.m_next ? 1 : Grades - 1 ) ) % Grades;
@@ -547,12 +683,13 @@ void Game::drawGrades( float y )
         const bool  on = g == m_settings.m_grade;
         panel( x, y, tab, 42.0f, on ? gradeColor( g ) : Fade( Color{ 24, 30, 50, 255 }, 0.86f ), 12.0f, on ? Paper : Fade( Paper, 0.16f ), on ? 2.5f : 1.5f );
         write( gradeName( g ), x + 0.5f * tab, y + 8.0f, 25.0f, on ? WHITE : Grey, AlignE::CENTER, on ? 0.8f : 0.3f );
-        if ( !m_launch.m_hidden && IsMouseButtonPressed( MOUSE_BUTTON_LEFT ) && m.x >= x && m.x < x + tab && m.y >= y && m.y < y + 42.0f && !on )
+        if ( !m_launch.m_hidden && IsMouseButtonPressed( MOUSE_BUTTON_LEFT ) && m.x >= x && m.x < x + tab && m.y >= y - more && m.y < y + 42.0f + more && !on )
         {
             m_settings.m_grade = g;
             m_audio.play( SoundE::MOVE );
         }
     }
+    if ( m_touch && !m_pad ) return;
     write( m_pad ? "LB" : "Q", x0 - 16.0f, y + 11.0f, 20.0f, Grey, AlignE::RIGHT, 0.5f );
     write( m_pad ? "RB" : "E", x0 + 3.0f * tab + 32.0f, y + 11.0f, 20.0f, Grey, AlignE::LEFT, 0.5f );
 }
@@ -561,9 +698,9 @@ void Game::drawTeam()
 {
     // Alone or with two: T, the X button or a click.
     const std::string text = m_settings.m_players > 1 ? L( "zu zweit", "two players" ) : L( "allein", "one player" );
-    const float       x = 24.0f, y = 28.0f, tw = 184.0f;
+    const float       x = 24.0f, y = 28.0f, tw = 184.0f, more = m_touch ? 20.0f : 0.0f;
     const Vector2     m = uiMouse();
-    const bool        over = !m_launch.m_hidden && m.x >= x && m.x < x + tw && m.y >= y && m.y < y + 40.0f;
+    const bool        over = !m_launch.m_hidden && m.x >= x - more && m.x < x + tw + more && m.y >= y - more && m.y < y + 40.0f + more;
     panel( x, y, tw, 40.0f, m_settings.m_players > 1 ? Green : Fade( Color{ 24, 30, 50, 255 }, 0.86f ), 12.0f, over ? Paper : Fade( Paper, 0.25f ), over ? 2.5f : 1.5f );
     for ( int p = 0; p < m_settings.m_players; p++ )
     {
@@ -572,7 +709,7 @@ void Game::drawTeam()
         DrawCircleSector( { c.x, c.y - uiScale() }, 11.0f * uiScale(), 180.0f, 360.0f, 20, p ? Color{ 24, 120, 50, 255 } : Blue );
     }
     write( text, x + 0.5f * ( tw + 14.0f ), y + 9.0f, 21.0f, WHITE, AlignE::CENTER, 0.5f );
-    write( m_pad ? "X" : "T", x + tw + 10.0f, y + 10.0f, 20.0f, Grey, AlignE::LEFT, 0.5f );
+    if ( m_pad || !m_touch ) write( m_pad ? "X" : "T", x + tw + 10.0f, y + 10.0f, 20.0f, Grey, AlignE::LEFT, 0.5f );
     if ( m_nav.m_team || ( over && IsMouseButtonPressed( MOUSE_BUTTON_LEFT ) ) )
     {
         m_settings.m_players = 3 - m_settings.m_players;
@@ -583,7 +720,7 @@ void Game::drawTeam()
 void Game::drawLevels()
 {
     const float w = uiWidth();
-    DrawRectangle( 0, 0, GetScreenWidth(), GetScreenHeight(), Fade( Ink, 0.66f ) );
+    veil( Fade( Ink, 0.66f ) );
     write( L( "Feldzug", "Campaign" ), 0.5f * w, 22.0f, 46.0f, Paper, AlignE::CENTER );
     star( w - 150.0f, 48.0f, 15.0f, true );
     write( std::to_string( m_settings.starsWon() ), w - 126.0f, 32.0f, 30.0f, Gold );
@@ -649,8 +786,9 @@ void Game::drawLevels()
         }
     }
     write( info, 0.5f * w, 611.0f, 21.0f, Paper, AlignE::CENTER, 0.7f );
-    drawHints( m_pad ? L( "A  Los      B  Zurück      LB / RB  Schwierigkeit      X  Zu zweit", "A  Go      B  Back      LB / RB  Difficulty      X  Two players" )
-                     : L( "Enter  Los      Esc  Zurück      Q / E  Schwierigkeit      T  Zu zweit", "Enter  Go      Esc  Back      Q / E  Difficulty      T  Two players" ) );
+    if ( m_pad || !m_touch )
+        drawHints( m_pad ? L( "A  Los      B  Zurück      LB / RB  Schwierigkeit      X  Zu zweit", "A  Go      B  Back      LB / RB  Difficulty      X  Two players" )
+                         : L( "Enter  Los      Esc  Zurück      Q / E  Schwierigkeit      T  Zu zweit", "Enter  Go      Esc  Back      Q / E  Difficulty      T  Two players" ) );
     if ( start >= 0 )
     {
         m_level = start;
@@ -659,7 +797,7 @@ void Game::drawLevels()
         begin( graded( all[size_t( start )], GradeE( g ), m_settings.m_players ) );
         return;
     }
-    if ( m_nav.m_back )
+    if ( backTap( L( "Zurück", "Back" ) ) || m_nav.m_back )
     {
         m_audio.play( SoundE::BACK );
         save();
@@ -670,7 +808,7 @@ void Game::drawLevels()
 void Game::drawEndless()
 {
     const float w = uiWidth(), x = 0.5f * w - 330.0f;
-    DrawRectangle( 0, 0, GetScreenWidth(), GetScreenHeight(), Fade( Ink, 0.6f ) );
+    veil( Fade( Ink, 0.6f ) );
     write( L( "Endlos", "Endless" ), 0.5f * w, 48.0f, 54.0f, Paper, AlignE::CENTER );
     drawGrades( 124.0f );
     drawTeam();
@@ -712,7 +850,7 @@ void Game::drawEndless()
         m_audio.play( SoundE::BACK );
         save();
         open( PageE::TITLE );
-        m_focus = 1;
+        m_focus = 2;
     }
 }
 
@@ -721,7 +859,7 @@ void Game::drawDaily()
     const float  w = uiWidth(), x = 0.5f * w - 440.0f;
     const int    now = day(), p = m_settings.m_players;
     const LevelS l = dailyLevel( now );
-    DrawRectangle( 0, 0, GetScreenWidth(), GetScreenHeight(), Fade( Ink, 0.66f ) );
+    veil( Fade( Ink, 0.66f ) );
     write( L( "Tageslauf", "Daily run" ), 0.5f * w, 34.0f, 54.0f, Paper, AlignE::CENTER );
     write( dayText( now ) + "  –  " + themeName( l.m_theme ) + ( l.m_doors ? L( " mit Stahltüren", " with steel doors" ) : "" ), 0.5f * w, 100.0f, 25.0f, Gold, AlignE::CENTER, 0.6f );
     drawTeam();
@@ -765,13 +903,14 @@ void Game::drawDaily()
     }
     if ( rows == 0 ) writeWrapped( L( "Hier stehen bald deine Läufe der letzten Tage.", "Your runs of the last days will stand here." ), rx + 24.0f, 208.0f, 19.0f, rw - 48.0f, Grey );
 
-    if ( m_nav.m_up || m_nav.m_down )
-    {
-        m_focus = 1 - m_focus;
-        m_audio.play( SoundE::MOVE );
-    }
+    // With a result there is something to pass on.
+    const int n = best.m_kills ? 3 : 2;
+    if ( m_nav.m_up || m_nav.m_left ) m_focus = ( m_focus + n - 1 ) % n;
+    if ( m_nav.m_down || m_nav.m_right ) m_focus = ( m_focus + 1 ) % n;
+    if ( m_nav.m_up || m_nav.m_down || m_nav.m_left || m_nav.m_right ) m_audio.play( SoundE::MOVE );
     const bool go = button( L( "Los", "Go" ), x, 542.0f, 880.0f, 60.0f, 0, 32.0f );
-    const bool back = button( L( "Zurück", "Back" ), x, 612.0f, 880.0f, 48.0f, 1, 25.0f );
+    if ( n == 3 && button( L( "Ergebnis kopieren", "Copy the result" ), x, 612.0f, 435.0f, 50.0f, 1, 25.0f ) ) copyDay( now );
+    const bool back = button( L( "Zurück", "Back" ), n == 3 ? x + 445.0f : x, 612.0f, n == 3 ? 435.0f : 880.0f, 50.0f, n - 1, 25.0f );
     if ( go )
     {
         save();
@@ -784,14 +923,14 @@ void Game::drawDaily()
         m_audio.play( SoundE::BACK );
         save();
         open( PageE::TITLE );
-        m_focus = 2;
+        m_focus = 3;
     }
 }
 
 void Game::drawCards()
 {
     const float w = uiWidth(), cw = 270.0f, ch = 372.0f, gap = 26.0f, x0 = 0.5f * w - 1.5f * cw - gap, y0 = 196.0f;
-    DrawRectangle( 0, 0, GetScreenWidth(), GetScreenHeight(), Fade( Ink, std::min( 0.62f, 2.5f * m_pageTime ) ) );
+    veil( Fade( Ink, std::min( 0.62f, 2.5f * m_pageTime ) ) );
     write( std::string( L( "Welle ", "Wave " ) ) + std::to_string( m_world.wave() - 1 ) + L( " geschafft!", " beaten!" ), 0.5f * w, 66.0f, 54.0f, Gold, AlignE::CENTER );
     write( L( "Wähle eine Karte", "Choose a card" ), 0.5f * w, 132.0f, 27.0f, Paper, AlignE::CENTER, 0.6f );
     const std::vector<CardE> offer = m_world.offer();
@@ -836,7 +975,7 @@ void Game::drawCards()
         {
             for ( int k = 0; k < most; k++ ) DrawCircleV( { ( x + 0.5f * cw + ( float( k ) - 0.5f * float( most - 1 ) ) * 20.0f ) * uiScale(), ( y + 335.0f ) * uiScale() }, 6.5f * uiScale(), k < have ? Gold : k == have ? Fade( Gold, 0.45f ) : Fade( Paper, 0.18f ) );
         }
-        if ( !m_pad ) write( std::to_string( i + 1 ), x + 0.5f * cw, y0 + ch + 16.0f, 24.0f, on ? Gold : Grey, AlignE::CENTER, 0.6f );
+        if ( !m_pad && !m_touch ) write( std::to_string( i + 1 ), x + 0.5f * cw, y0 + ch + 16.0f, 24.0f, on ? Gold : Grey, AlignE::CENTER, 0.6f );
         if ( !m_launch.m_hidden && ready )
         {
             if ( over && IsMouseButtonPressed( MOUSE_BUTTON_LEFT ) ) chosen = i;
@@ -852,7 +991,7 @@ void Game::drawCards()
         m_nav = NavS{};
         return;
     }
-    drawHints( m_pad ? L( "Steuerkreuz  Wählen      A  Nehmen", "D-pad  Choose      A  Take" ) : L( "Pfeile  Wählen      Enter oder 1, 2, 3  Nehmen", "Arrows  Choose      Enter or 1, 2, 3  Take" ) );
+    drawHints( m_pad ? L( "Steuerkreuz  Wählen      A  Nehmen", "D-pad  Choose      A  Take" ) : m_touch ? L( "Tippe auf eine Karte", "Tap a card" ) : L( "Pfeile  Wählen      Enter oder 1, 2, 3  Nehmen", "Arrows  Choose      Enter or 1, 2, 3  Take" ) );
     if ( chosen < 0 ) return;
     m_world.choose( chosen );
     m_effects.take( m_world );
@@ -866,7 +1005,7 @@ void Game::drawCards()
 void Game::drawUpgrades()
 {
     const float w = uiWidth(), x = 0.5f * w - 430.0f;
-    DrawRectangle( 0, 0, GetScreenWidth(), GetScreenHeight(), Fade( Ink, 0.7f ) );
+    veil( Fade( Ink, 0.7f ) );
     write( L( "Ausrüstung", "Equipment" ), 0.5f * w, 24.0f, 46.0f, Paper, AlignE::CENTER );
     const int free = m_settings.starsWon() - m_settings.starsSpent();
     star( 0.5f * w - 74.0f, 102.0f, 15.0f, true );
@@ -929,45 +1068,50 @@ void Game::drawUpgrades()
     {
         m_audio.play( SoundE::BACK );
         open( PageE::TITLE );
-        m_focus = 3;
+        m_focus = 4;
     }
 }
 
 void Game::drawOptions()
 {
     const float w = uiWidth(), x = 0.5f * w - 330.0f;
-    DrawRectangle( 0, 0, GetScreenWidth(), GetScreenHeight(), Fade( Ink, 0.7f ) );
+    veil( Fade( Ink, 0.7f ) );
     write( L( "Optionen", "Options" ), 0.5f * w, 30.0f, 46.0f, Paper, AlignE::CENTER );
     const char *const yes = L( "an", "on" ), *const no = L( "aus", "off" );
     const char *const graphics[] = { L( "niedrig", "low" ), L( "mittel", "medium" ), L( "hoch", "high" ), L( "automatisch", "automatic" ) };
     const std::string values[8] = { std::to_string( m_settings.m_music ), std::to_string( m_settings.m_sound ), L( "Deutsch", "English" ), graphics[m_settings.m_graphics],
                                     IsWindowState( FLAG_BORDERLESS_WINDOWED_MODE ) ? yes : no, m_settings.m_shake ? yes : no, m_settings.m_rumble ? yes : no, m_settings.m_fps ? yes : no };
     const char *const names[8] = { L( "Musik", "Music" ), L( "Geräusche", "Sounds" ), L( "Sprache", "Language" ), L( "Grafik", "Graphics" ), L( "Vollbild (F11)", "Full screen (F11)" ),
-                                   L( "Kamera wackelt", "Camera shake" ), L( "Gamepad rüttelt", "Gamepad rumble" ), L( "Bildrate zeigen (F3)", "Show frame rate (F3)" ) };
-    if ( m_nav.m_up ) m_focus = ( m_focus + 8 ) % 9;
-    if ( m_nav.m_down ) m_focus = ( m_focus + 1 ) % 9;
+                                   L( "Kamera wackelt", "Camera shake" ), m_touch ? L( "Vibrieren", "Vibration" ) : L( "Gamepad rüttelt", "Gamepad rumble" ),
+                                   m_touch ? L( "Bildrate zeigen", "Show frame rate" ) : L( "Bildrate zeigen (F3)", "Show frame rate (F3)" ) };
+    const int gone = m_touch ? 4 : -1;   // a phone's app always fills the screen
+    if ( m_nav.m_up ) m_focus = ( m_focus + ( m_focus - 1 == gone ? 7 : 8 ) ) % 9;
+    if ( m_nav.m_down ) m_focus = ( m_focus + ( m_focus + 1 == gone ? 2 : 1 ) ) % 9;
     if ( m_nav.m_up || m_nav.m_down ) m_audio.play( SoundE::MOVE );
-    int row = -1, by = 0;
+    int         row = -1, by = 0;
+    float       y = 100.0f;
+    const float step = m_touch ? 69.0f : 60.0f, high = step - 8.0f, in = 0.5f * high - 14.0f;
     for ( int i = 0; i < 8; i++ )
     {
-        const float y = 100.0f + 60.0f * float( i );
-        if ( button( "", x, y, 660.0f, 52.0f, i ) )
+        if ( i == gone ) continue;
+        if ( button( "", x, y, 660.0f, high, i ) )
         {
             row = i;
             // The left half of the value turns it down.
             by = !m_nav.m_ok && uiMouse().x < x + 520.0f && uiMouse().x > x + 380.0f ? -1 : 1;
         }
-        write( names[i], x + 22.0f, y + 12.0f, 26.0f, Paper, AlignE::LEFT, 0.5f );
-        write( "<", x + 400.0f, y + 12.0f, 26.0f, Grey, AlignE::CENTER, 0.4f );
-        write( values[i], x + 515.0f, y + 12.0f, 26.0f, Gold, AlignE::CENTER, 0.6f );
-        write( ">", x + 630.0f, y + 12.0f, 26.0f, Grey, AlignE::CENTER, 0.4f );
+        write( names[i], x + 22.0f, y + in, 26.0f, Paper, AlignE::LEFT, 0.5f );
+        write( "<", x + 400.0f, y + in, 26.0f, Grey, AlignE::CENTER, 0.4f );
+        write( values[i], x + 515.0f, y + in, 26.0f, Gold, AlignE::CENTER, 0.6f );
+        write( ">", x + 630.0f, y + in, 26.0f, Grey, AlignE::CENTER, 0.4f );
         if ( m_focus == i && ( m_nav.m_left || m_nav.m_right ) )
         {
             row = i;
             by = m_nav.m_right ? 1 : -1;
         }
+        y += step;
     }
-    const bool back = button( L( "Zurück", "Back" ), x, 590.0f, 660.0f, 52.0f, 8 );
+    const bool back = button( L( "Zurück", "Back" ), x, y + 10.0f, 660.0f, high, 8 );
     if ( row >= 0 )
     {
         // Enter on the last step starts over.
@@ -987,7 +1131,7 @@ void Game::drawOptions()
         else
         {
             open( PageE::TITLE );
-            m_focus = 5;
+            m_focus = 7;
         }
     }
 }
@@ -995,8 +1139,9 @@ void Game::drawOptions()
 void Game::drawHelp()
 {
     const float w = uiWidth(), x = 0.5f * w - 440.0f;
-    DrawRectangle( 0, 0, GetScreenWidth(), GetScreenHeight(), Fade( Ink, 0.74f ) );
-    const char *const titles[3] = { L( "So geht's", "How to play" ), L( "Besondere Gegner", "Special enemies" ), L( "Tore, Sterne, zu zweit", "Gates, stars, two players" ) };
+    veil( Fade( Ink, 0.74f ) );
+    constexpr int     Sheets = 4;
+    const char *const titles[Sheets] = { L( "So geht's", "How to play" ), L( "Besondere Gegner", "Special enemies" ), L( "Tore, Sterne, zu zweit", "Gates, stars, two players" ), L( "Riesen und Durchmarsch", "Giants and the march" ) };
     write( titles[m_helpPage], 0.5f * w, 26.0f, 46.0f, Paper, AlignE::CENTER );
     struct LineS
     {
@@ -1006,7 +1151,7 @@ void Game::drawHelp()
         int         m_card = -1;   ///< its picture instead of a sign
     };
     const Color  steel{ 120, 126, 140, 255 }, purple{ 160, 60, 240, 255 }, orange{ 226, 96, 30, 255 };
-    const LineS pages[3][5] = {
+    const LineS pages[Sheets][5] = {
         { { "+1", Blue, L( "Links laufen blaue Tore auf dich zu. Jedes bringt neue Kameraden, solange du dort stehst.", "Blue gates run towards you on the left. Each brings new comrades while you stand there." ) },
           { "666", steel, L( "Rechts steht eine Sperre. Schieß sie auf null, dann kommen die großen gelben Tore.", "A barrier stands on the right. Shoot it down to zero and the big yellow gates come." ) },
           { "!", Red, L( "In der Mitte kommt die rote Masse. Wer dich berührt, nimmt so viele Kameraden mit, wie er Leben hat.", "The red crowd comes down the middle. Whoever touches you takes as many comrades as they have hit points." ) },
@@ -1019,7 +1164,7 @@ void Game::drawHelp()
                                                   "Runners in yellow shirts dash down the side channels and grab you from the flank. Turn to face them for a moment." ) },
           { "", orange, L( "Fassträger: Schießt du einen im Gedränge ab, reißt sein Pulver ein großes Loch. Kommt er bei dir an, trifft es dich.",
                            "Barrel carriers: shoot one down in the thick of it and its powder tears a big hole. If it reaches you, it hits you." ), int( CardE::POWDER ) },
-          { "O", Red, L( "Riesen werfen Felsen. Der rote Kreis am Boden zeigt, wo der Stein einschlägt: weg da!", "Giants throw rocks. The red circle on the ground shows where one will land: get away!" ) },
+          { "O", Red, L( "Riesen sind die zähesten Gegner, und jeder kämpft anders. Mehr dazu auf der letzten Seite.", "Giants are the toughest enemies, and each fights in his own way. More on the last page." ) },
           { "x25", Color{ 110, 30, 30, 255 }, L( "Dicke Brocken halten 25-mal so viel aus wie ein Kleiner. Heb dir für sie und für Riesen den Luftschlag auf.",
                                                  "Big lads take 25 times as much as a small one. Save the air strike for them and for giants." ) } },
         { { "1|2", Blue, L( "Doppeltore: Nur eines von beiden zählt. Außen an der Wand oder innen am Rand – du entscheidest.", "Double gates: only one of the two counts. Outside at the wall or inside at the edge – you decide." ) },
@@ -1028,8 +1173,18 @@ void Game::drawHelp()
           { "", Green, L( "Sanitäter: holt Gefallene nach und nach zurück. Von jeder Sorte passen vier in den Trupp.", "Medic: brings the fallen back bit by bit. A squad has room for four of each kind." ), int( CardE::MEDIC ) },
           { "*", Gold, L( "Drei Sterne je Level: für den Sieg, für wenige Gefallene und für die Aufgabe des Levels. Sie zählen auch einzeln.",
                           "Three stars per level: for the victory, for few fallen and for the level's own task. Each counts on its own." ) },
-          { "2", Color{ 40, 160, 70, 255 }, L( "Zu zweit (Taste T in der Auswahl): Blau hat A / D und Leertaste, Grün die Pfeile und Enter. Am Gamepad jeder einen Stick.",
-                                               "Two players (key T on the level page): blue has A / D and space, green the arrows and enter. On a gamepad one stick each." ) } } };
+          { "2", Color{ 40, 160, 70, 255 }, m_touch ? L( "Zu zweit (Knopf oben links in der Auswahl): Blau steuert auf der linken Bildhälfte, Grün auf der rechten. Jeder hat seinen Knopf für den Luftschlag.",
+                                                         "Two players (button at the top left of the level page): blue steers on the left half of the screen, green on the right. Each has a button for the air strike." )
+                                              : L( "Zu zweit (Taste T in der Auswahl): Blau hat A / D und Leertaste, Grün die Pfeile und Enter. Am Gamepad jeder einen Stick.",
+                                               "Two players (key T on the level page): blue has A / D and space, green the arrows and enter. On a gamepad one stick each." ) } },
+        { { "1", Color{ 128, 116, 104, 255 }, L( "Steinriese: wirft Felsen auf deinen Trupp. Der rote Kreis am Boden zeigt, wo der Stein einschlägt: weg da!", "Stone giant: throws rocks at your squad. The red circle on the ground shows where one will land: get away!" ) },
+          { "2", Color{ 206, 142, 70, 255 }, L( "Sandriese: taucht ab, dann trifft ihn nichts. Der wandernde Hügel zeigt, wo er wieder hochkommt.", "Sand giant: dives, and nothing hits him then. The moving mound shows where he will come up." ) },
+          { "3", Color{ 96, 162, 220, 255 }, L( "Eisriese: friert die Tore einer Seite ein. Schieß das Eis herunter, bevor du hindurchläufst, sonst bringen sie nichts.",
+                                                "Ice giant: freezes the gates of one side. Shoot the ice off before you go through or they bring nothing." ) },
+          { "4", Color{ 200, 70, 30, 255 }, L( "Feuerriese: legt eine brennende Spur über die Bahn. Geh zur Seite – und lass die Roten hindurchlaufen, sie verbrennen auch.",
+                                               "Fire giant: lays a burning trail along the lane. Step aside – and let the reds walk through it, they burn as well." ) },
+          { "1-5", Green, L( "Durchmarsch: fünf Etappen mit demselben Trupp. Wer fällt, fehlt in der nächsten. Dazwischen wählst du einen von drei Wegen.",
+                             "The march: five stages with the same squad. Whoever falls is missing in the next. In between you choose one of three ways." ) } } };
     float y = 98.0f;
     for ( const LineS &l : pages[m_helpPage] )
     {
@@ -1043,20 +1198,22 @@ void Game::drawHelp()
         y += 86.0f;
     }
     panel( x, y + 2.0f, 880.0f, 64.0f, Fade( Blue, 0.35f ), 14.0f );
-    write( L( "Laufen: Pfeile, A / D, linker Stick oder Maustaste halten", "Move: arrows, A / D, left stick or hold the mouse button" ), 0.5f * w, y + 9.0f, 21.0f, Paper, AlignE::CENTER, 0.4f );
-    write( L( "Luftschlag: Leertaste, A oder rechte Maustaste        Geschossen wird von allein.", "Air strike: space, A or the right mouse button        Shooting goes by itself." ), 0.5f * w, y + 35.0f, 21.0f, Paper,
+    write( m_touch ? L( "Laufen: mit dem Finger irgendwo auf dem Bild nach links oder rechts ziehen", "Move: drag a finger left or right anywhere on the screen" )
+                   : L( "Laufen: Pfeile, A / D, linker Stick oder Maustaste halten", "Move: arrows, A / D, left stick or hold the mouse button" ), 0.5f * w, y + 9.0f, 21.0f, Paper, AlignE::CENTER, 0.4f );
+    write( m_touch ? L( "Luftschlag: auf die Bombe tippen        Geschossen wird von allein.", "Air strike: tap the bomb        Shooting goes by itself." )
+                   : L( "Luftschlag: Leertaste, A oder rechte Maustaste        Geschossen wird von allein.", "Air strike: space, A or the right mouse button        Shooting goes by itself." ), 0.5f * w, y + 35.0f, 21.0f, Paper,
            AlignE::CENTER, 0.4f );
     int turn = 0;
     if ( m_nav.m_left && m_helpPage > 0 ) turn = -1;
-    if ( m_nav.m_right && m_helpPage < 2 ) turn = 1;
+    if ( m_nav.m_right && m_helpPage < Sheets - 1 ) turn = 1;
     if ( m_nav.m_up || m_nav.m_down ) m_focus = 1 - m_focus;
-    const std::string more = m_helpPage < 2 ? L( "Weiter", "More" ) : L( "Von vorn", "From the start" );
-    if ( button( more + "  " + std::to_string( m_helpPage + 1 ) + " / 3", 0.5f * w - 330.0f, 612.0f, 320.0f, 52.0f, 0 ) ) turn = m_helpPage < 2 ? 1 : -2;
+    const std::string more = m_helpPage < Sheets - 1 ? L( "Weiter", "More" ) : L( "Von vorn", "From the start" );
+    if ( button( more + "  " + std::to_string( m_helpPage + 1 ) + " / " + std::to_string( Sheets ), 0.5f * w - 330.0f, 612.0f, 320.0f, 52.0f, 0 ) ) turn = m_helpPage < Sheets - 1 ? 1 : 1 - Sheets;
     if ( button( L( "Zurück", "Back" ), 0.5f * w + 10.0f, 612.0f, 320.0f, 52.0f, 1 ) || m_nav.m_back )
     {
         m_audio.play( SoundE::BACK );
         open( PageE::TITLE );
-        m_focus = 4;
+        m_focus = 6;
         return;
     }
     if ( turn )
@@ -1126,10 +1283,10 @@ void Game::drawPlay()
     if ( m_warn > 0.02f )
     {
         const Color edge = Fade( Red, 0.42f * m_warn * ( 0.75f + 0.25f * std::sin( 9.0f * m_clock ) ) );
-        const int   d = int( 90.0f * s ), sw = GetScreenWidth(), sh = GetScreenHeight();
-        DrawRectangleGradientH( 0, 0, d, sh, edge, Fade( Red, 0.0f ) );
-        DrawRectangleGradientH( sw - d, 0, d, sh, Fade( Red, 0.0f ), edge );
-        DrawRectangleGradientV( 0, sh - d, sw, d, Fade( Red, 0.0f ), edge );
+        const int   d = int( 90.0f * s ), sw = GetScreenWidth(), sh = GetScreenHeight(), x0 = -int( uiLeft() );
+        DrawRectangleGradientH( x0, 0, d, sh, edge, Fade( Red, 0.0f ) );
+        DrawRectangleGradientH( x0 + sw - d, 0, d, sh, Fade( Red, 0.0f ), edge );
+        DrawRectangleGradientV( x0, sh - d, sw, d, Fade( Red, 0.0f ), edge );
     }
 
     // How far the column has melted.
@@ -1147,12 +1304,26 @@ void Game::drawPlay()
         write( grouped( m_world.kills() ), 0.5f * w, 8.0f, 42.0f, Gold, AlignE::CENTER );
         write( std::string( L( "Welle ", "Wave " ) ) + std::to_string( m_world.wave() ), 0.5f * w, 50.0f, 20.0f, Paper, AlignE::CENTER, 0.6f );
     }
-    write( l.m_day ? L( "Tageslauf", "Daily run" ) : l.m_endless ? L( "Endlos", "Endless" ) : ( std::to_string( l.m_number ) + "  " + L( l.m_de, l.m_en ) ).c_str(), 22.0f, 14.0f, 25.0f, Paper, AlignE::LEFT, 0.8f );
+    const std::string title = l.m_day ? L( "Tageslauf", "Daily run" ) : l.m_endless ? std::string( L( "Endlos", "Endless" ) )
+                              : l.m_stage ? L( "Etappe ", "Stage " ) + std::to_string( l.m_stage ) + "  " + L( l.m_de, l.m_en ) : std::to_string( l.m_number ) + "  " + L( l.m_de, l.m_en );
+    const float       tx = m_touch ? 104.0f : 22.0f;
+    if ( m_touch )
+    {
+        panel( 22.0f, 14.0f, 66.0f, 58.0f, Fade( Ink, 0.7f ), 12.0f, Fade( Paper, 0.4f ), 1.5f );
+        for ( float bar : { 42.0f, 58.0f } ) panel( bar, 28.0f, 10.0f, 30.0f, Paper, 3.0f );
+    }
+    write( title, tx, 14.0f, 25.0f, Paper, AlignE::LEFT, 0.8f );
     const std::string tag = l.m_day ? dayText( l.m_day ) : gradeName( int( l.m_grade ) );
     const float       gw = textWidth( tag, 18.0f ) + 20.0f;
-    panel( 21.0f, 45.0f, gw, 24.0f, l.m_day ? Color{ 150, 70, 230, 255 } : gradeColor( int( l.m_grade ) ), 8.0f );
-    write( tag, 21.0f + 0.5f * gw, 47.5f, 18.0f, WHITE, AlignE::CENTER, 0.5f );
-    if ( !l.m_endless ) drawTasks( w - 22.0f, 18.0f, 20.0f, true );
+    panel( tx - 1.0f, 45.0f, gw, 24.0f, l.m_day ? Color{ 150, 70, 230, 255 } : gradeColor( int( l.m_grade ) ), 8.0f );
+    write( tag, tx - 1.0f + 0.5f * gw, 47.5f, 18.0f, WHITE, AlignE::CENTER, 0.5f );
+    if ( l.m_stage )
+    {
+        // Every one of them is missing in the next stage.
+        write( std::string( L( "gefallen ", "fallen " ) ) + grouped( m_world.tally().m_fallen ), w - 22.0f, 18.0f, 22.0f, m_world.tally().m_fallen ? Color{ 255, 130, 110, 255 } : Paper, AlignE::RIGHT, 0.8f );
+        if ( m_world.tally().m_saved ) write( std::string( L( "gerettet ", "saved " ) ) + grouped( m_world.tally().m_saved ), w - 22.0f, 46.0f, 20.0f, Green, AlignE::RIGHT, 0.8f );
+    }
+    else if ( !l.m_endless ) drawTasks( w - 22.0f, 18.0f, 20.0f, true );
     else
     {
         // The cards taken so far.
@@ -1175,17 +1346,22 @@ void Game::drawPlay()
     if ( !over && !cards ) drawRunners();
 
     // The air strike's dial.
-    const Vector2 c{ ( w - 78.0f ) * s, 636.0f * s };
-    const float   charge = m_world.strikeCharge();
-    const bool    ready = charge >= 1.0f;
-    const float   beat = ready ? 1.0f + 0.05f * std::sin( 7.0f * m_clock ) : 1.0f;
-    DrawCircleV( c, 50.0f * s * beat, Fade( Ink, 0.75f ) );
-    DrawRing( c, 38.0f * s * beat, 47.0f * s * beat, -90.0f, -90.0f + 360.0f * charge, 48, ready ? Gold : Blue );
-    // A little bomb.
-    DrawEllipse( int( c.x ), int( c.y + 4.0f * s ), 10.0f * s * beat, 17.0f * s * beat, ready ? Gold : Grey );
-    DrawRectangleV( { c.x - 11.0f * s, c.y - 24.0f * s }, { 22.0f * s, 8.0f * s }, ready ? Gold : Grey );
-    DrawRectangleV( { c.x - 3.0f * s, c.y - 24.0f * s }, { 6.0f * s, 14.0f * s }, ready ? Gold : Grey );
-    if ( ready )
+    const float charge = m_world.strikeCharge();
+    const bool  ready = charge >= 1.0f;
+    const float beat = ready ? 1.0f + 0.05f * std::sin( 7.0f * m_clock ) : 1.0f;
+    for ( int p = 0; p < ( m_touch ? m_world.players() : 1 ); p++ )
+    {
+        const Rectangle at = strikeSpot( p );
+        const Vector2   c{ at.x * s, at.y * s };
+        const float     k = s * at.width / 50.0f;
+        DrawCircleV( c, 50.0f * k * beat, Fade( Ink, 0.75f ) );
+        DrawRing( c, 38.0f * k * beat, 47.0f * k * beat, -90.0f, -90.0f + 360.0f * charge, 48, ready ? Gold : m_touch && p == 0 && m_world.players() > 1 ? Blue : m_touch && p == 1 ? Green : Blue );
+        // A little bomb.
+        DrawEllipse( int( c.x ), int( c.y + 4.0f * k ), 10.0f * k * beat, 17.0f * k * beat, ready ? Gold : Grey );
+        DrawRectangleV( { c.x - 11.0f * k, c.y - 24.0f * k }, { 22.0f * k, 8.0f * k }, ready ? Gold : Grey );
+        DrawRectangleV( { c.x - 3.0f * k, c.y - 24.0f * k }, { 6.0f * k, 14.0f * k }, ready ? Gold : Grey );
+    }
+    if ( ready && ( m_pad || !m_touch ) )
     {
         const bool two = m_world.players() > 1;
         write( m_pad ? ( two ? "L1 / R1" : "A" ) : two ? L( "Leer / Enter", "Space / Enter" ) : L( "Leertaste", "Space" ), w - 78.0f, 690.0f, 18.0f, Gold, AlignE::CENTER, 0.8f );
@@ -1212,10 +1388,10 @@ void Game::drawPlay()
     if ( l.m_number == 1 && !over )
     {
         const bool two = m_world.players() > 1;
-        if ( t < 6.0f ) hint = m_pad || two ? L( "Nach links: Jedes blaue Tor bringt einen Kameraden.", "Go left: every blue gate brings a comrade." ) : L( "Pfeil links: Jedes blaue Tor bringt einen Kameraden.", "Left arrow: every blue gate brings a comrade." );
+        if ( t < 6.0f ) hint = m_touch && !m_pad ? L( "Zieh den Finger nach links: Jedes blaue Tor bringt einen Kameraden.", "Drag your finger left: every blue gate brings a comrade." ) : m_pad || two ? L( "Nach links: Jedes blaue Tor bringt einen Kameraden.", "Go left: every blue gate brings a comrade." ) : L( "Pfeil links: Jedes blaue Tor bringt einen Kameraden.", "Left arrow: every blue gate brings a comrade." );
         else if ( t < 13.0f ) hint = L( "Nach rechts: Zerschieß die Sperre, dahinter warten die großen Tore.", "Go right: shoot the barrier down, the big gates wait behind it." );
         else if ( t < 20.0f ) hint = L( "Zurück in die Mitte, bevor die Roten da sind!", "Back to the middle before the reds are here!" );
-        else if ( ready && t < 60.0f ) hint = two ? L( "Luftschlag, wenn es eng wird: Einer von euch ruft ihn.", "Air strike when it gets tight: either of you calls it." ) : m_pad ? L( "A: Luftschlag, wenn es eng wird.", "A: air strike when it gets tight." ) : L( "Leertaste: Luftschlag, wenn es eng wird.", "Space: air strike when it gets tight." );
+        else if ( ready && t < 60.0f ) hint = two ? L( "Luftschlag, wenn es eng wird: Einer von euch ruft ihn.", "Air strike when it gets tight: either of you calls it." ) : m_touch && !m_pad ? L( "Tippe auf die Bombe: Luftschlag, wenn es eng wird.", "Tap the bomb: air strike when it gets tight." ) : m_pad ? L( "A: Luftschlag, wenn es eng wird.", "A: air strike when it gets tight." ) : L( "Leertaste: Luftschlag, wenn es eng wird.", "Space: air strike when it gets tight." );
     }
     else if ( l.m_number > 0 && !over )
     {
@@ -1230,7 +1406,6 @@ void Game::drawPlay()
             { 3, L( "Dicke Brocken: Einer hält 25-mal so viel aus wie ein Kleiner.", "Big lads: one takes 25 times as much as a small one." ) },
             { 4, L( "Die Stahltüren lenken die Masse. Kugeln gehen nicht durch.", "The steel doors steer the crowd. Bullets do not pass." ) },
             { 5, L( "Zum Schluss kommt ein Riese. Heb dir den Luftschlag auf!", "A giant comes at the end. Save your air strike!" ) },
-            { 5, L( "Er wirft Felsen: raus aus dem roten Kreis!", "He throws rocks: get out of the red circle!" ) },
             { 6, L( "Ausbrecher in Gelb kommen durch die Seitenkanäle. Stell dich ihnen!", "Runners in yellow come down the side channels. Face them!" ) },
             { 7, L( "Rote Tore ziehen ab: kurz zur Seite treten.", "Red gates subtract: step aside for a moment." ) },
             { 7, L( "Doppeltore: Nur eines zählt, außen oder innen.", "Double gates: only one counts, outside or inside." ) },
@@ -1248,10 +1423,13 @@ void Game::drawPlay()
         }
     }
     else if ( l.m_endless && !over && t < 7.0f ) hint = L( "Nach jeder besiegten Welle wählst du eine von drei Karten.", "After every beaten wave you choose one of three cards." );
+    else if ( l.m_stage && !over && t < 7.0f && l.m_stage < Stages ) hint = L( "Wer hier fällt, fehlt in der nächsten Etappe.", "Whoever falls here is missing in the next stage." );
+    if ( m_metTime > 0.0f && !over ) hint = giantText( m_metKind );
     if ( m_world.players() > 1 && !over && t < 5.0f )
     {
         hint = m_pad ? ( IsGamepadAvailable( 1 ) ? L( "Jeder hat sein Gamepad. Luftschlag: L1 oder R1", "One gamepad each. Air strike: L1 or R1" ) : L( "Blau: linker Stick, L1      Grün: rechter Stick, R1", "Blue: left stick, L1      Green: right stick, R1" ) )
-                     : L( "Blau: A / D, Leertaste      Grün: Pfeile, Enter", "Blue: A / D, space      Green: arrows, Enter" );
+               : m_touch ? L( "Blau: linke Bildhälfte      Grün: rechte Bildhälfte", "Blue: left half of the screen      Green: right half" )
+                         : L( "Blau: A / D, Leertaste      Grün: Pfeile, Enter", "Blue: A / D, space      Green: arrows, Enter" );
     }
     if ( !hint.empty() )
     {
@@ -1262,6 +1440,7 @@ void Game::drawPlay()
     if ( m_pageTime < 2.4f && !over )
     {
         const float a = std::min( 1.0f, std::min( 4.0f * m_pageTime, 2.0f * ( 2.4f - m_pageTime ) ) );
+        if ( l.m_stage ) write( std::string( L( "Etappe ", "Stage " ) ) + std::to_string( l.m_stage ) + L( " von ", " of " ) + std::to_string( Stages ), 0.5f * w, 190.0f, 30.0f, Fade( Paper, a ), AlignE::CENTER );
         write( l.m_day ? L( "Tageslauf", "Daily run" ) : l.m_endless ? L( "Endlos", "Endless" ) : L( l.m_de, l.m_en ), 0.5f * w, 226.0f, 64.0f, Fade( WHITE, a ), AlignE::CENTER );
         if ( l.m_day ) write( modNames( l.m_mods ), 0.5f * w, 298.0f, 28.0f, Fade( Gold, a ), AlignE::CENTER );
         if ( !l.m_endless ) write( grouped( m_world.total() ) + L( " kommen auf dich zu", " are coming for you" ), 0.5f * w, 298.0f, 28.0f, Fade( Gold, a ), AlignE::CENTER );
@@ -1272,7 +1451,7 @@ void Game::drawPlay()
         write( m_world.state() == StateE::WON ? L( "GESCHAFFT!", "DONE!" ) : L( "ÜBERRANNT", "OVERRUN" ), 0.5f * w, 250.0f, 60.0f + 40.0f * k, Fade( m_world.state() == StateE::WON ? Gold : Red, k ), AlignE::CENTER );
     }
     if ( m_page == PageE::PLAY && !over && !m_launch.m_hidden
-         && ( IsKeyPressed( KEY_ESCAPE ) || IsKeyPressed( KEY_P ) || padPressed( GAMEPAD_BUTTON_MIDDLE_RIGHT ) || ( !IsWindowFocused() && m_pageTime > 1.0f && !m_launch.m_demo && !m_launch.m_driven ) ) )
+         && ( m_pauseTap || IsKeyPressed( KEY_ESCAPE ) || IsKeyPressed( KEY_BACK ) || IsKeyPressed( KEY_P ) || padPressed( GAMEPAD_BUTTON_MIDDLE_RIGHT ) || ( ( !IsWindowFocused() || m_away ) && m_pageTime > 1.0f && !m_launch.m_demo && !m_launch.m_driven ) ) )
     {
         m_page = PageE::PAUSE;
         m_pageTime = 0.0f;
@@ -1285,12 +1464,13 @@ void Game::drawPlay()
 void Game::drawPause()
 {
     const float w = uiWidth(), x = 0.5f * w - 190.0f;
-    DrawRectangle( 0, 0, GetScreenWidth(), GetScreenHeight(), Fade( Ink, 0.6f ) );
+    veil( Fade( Ink, 0.6f ) );
     write( L( "Pause", "Paused" ), 0.5f * w, 170.0f, 64.0f, Paper, AlignE::CENTER );
     if ( m_nav.m_up ) m_focus = ( m_focus + 3 ) % 4;
     if ( m_nav.m_down ) m_focus = ( m_focus + 1 ) % 4;
     if ( m_nav.m_up || m_nav.m_down ) m_audio.play( SoundE::MOVE );
-    const char *const items[] = { L( "Weiter", "Resume" ), L( "Neu starten", "Restart" ), L( "Optionen", "Options" ), L( "Aufgeben", "Give up" ) };
+    const bool        stage = m_world.level().m_stage > 0;   // a march waits where it was left
+    const char *const items[] = { L( "Weiter", "Resume" ), stage ? L( "Etappe von vorn", "Stage from the start" ) : L( "Neu starten", "Restart" ), L( "Optionen", "Options" ), stage ? L( "Später weiter", "Go on later" ) : L( "Aufgeben", "Give up" ) };
     int               chosen = -1;
     for ( int i = 0; i < 4; i++ )
     {
@@ -1315,16 +1495,22 @@ void Game::drawPause()
     {
         // An endless game given up still counts.
         if ( m_world.level().m_endless ) finish();
-        else open( PageE::LEVELS );
+        else open( stage ? PageE::MARCH : PageE::LEVELS );
+        save();
     }
 }
 
 void Game::drawResult()
 {
+    if ( m_world.level().m_stage )
+    {
+        drawMarchEnd();
+        return;
+    }
     const float   w = uiWidth(), x = 0.5f * w - 300.0f;
     const LevelS  l = m_world.level();
     const bool    won = m_world.state() == StateE::WON;
-    DrawRectangle( 0, 0, GetScreenWidth(), GetScreenHeight(), Fade( Ink, std::min( 0.5f, 1.5f * m_pageTime ) ) );
+    veil( Fade( Ink, std::min( 0.5f, 1.5f * m_pageTime ) ) );
     const float   top = won ? 60.0f : 110.0f, bottom = 626.0f;
     panel( x, top, 600.0f, bottom - top, Fade( Color{ 22, 28, 48, 255 }, 0.93f ), 22.0f, Fade( won ? Gold : l.m_endless ? Blue : Red, 0.8f ), 3.0f );
     write( won ? L( "Geschafft!", "Done!" ) : l.m_endless ? L( "Das war's", "That's it" ) : L( "Überrannt", "Overrun" ), 0.5f * w, top + 16.0f, 58.0f, won ? Gold : l.m_endless ? Paper : Red, AlignE::CENTER );
@@ -1400,7 +1586,7 @@ void Game::drawResult()
         writeWrapped( tip, x + 60.0f, y + 8.0f, 21.0f, 480.0f, Gold );
     }
     const bool next = won && l.m_number < int( campaign().size() );
-    const int  n = next ? 3 : 2;
+    const int  n = next || l.m_day ? 3 : 2;
     if ( m_nav.m_left || m_nav.m_up ) m_focus = ( m_focus + n - 1 ) % n;
     if ( m_nav.m_right || m_nav.m_down ) m_focus = ( m_focus + 1 ) % n;
     if ( m_nav.m_left || m_nav.m_right || m_nav.m_up || m_nav.m_down ) m_audio.play( SoundE::MOVE );
@@ -1408,15 +1594,17 @@ void Game::drawResult()
     int         chosen = -1;
     for ( int i = 0; i < n; i++ )
     {
-        const int   which = next ? i : i + 1;
-        const char *text = which == 0 ? L( "Weiter", "Next" ) : which == 1 ? L( "Nochmal", "Again" ) : l.m_endless ? L( "Zurück", "Back" ) : L( "Auswahl", "Levels" );
+        // On the daily run the text to pass on stands between the two others.
+        const int   which = l.m_day ? ( i == 0 ? 1 : i == 1 ? 3 : 2 ) : next ? i : i + 1;
+        const char *text = which == 0 ? L( "Weiter", "Next" ) : which == 3 ? L( "Kopieren", "Copy" ) : which == 1 ? L( "Nochmal", "Again" ) : l.m_endless ? L( "Zurück", "Back" ) : L( "Auswahl", "Levels" );
         if ( button( text, x + 30.0f + float( i ) * ( bw + 12.0f ), bottom - 68.0f, bw, 52.0f, i, 26.0f ) && m_pageTime > 0.4f ) chosen = which;
     }
     if ( m_nav.m_back && m_pageTime > 0.4f ) chosen = 2;
     if ( m_nav.m_other && m_pageTime > 0.4f ) chosen = 1;
     if ( chosen < 0 ) return;
     m_audio.play( SoundE::OK );
-    if ( chosen == 0 )
+    if ( chosen == 3 ) copyDay( l.m_day );
+    else if ( chosen == 0 )
     {
         m_level = l.m_number;
         begin( graded( campaign()[size_t( m_level )], l.m_grade, m_settings.m_players ) );
@@ -1427,7 +1615,9 @@ void Game::drawResult()
 
 void Game::draw( float dt )
 {
-    uiFrame();
+    SafeAreaS safe = safeArea();
+    if ( m_launch.m_inset > 0 ) safe.m_left = safe.m_right = float( m_launch.m_inset );
+    uiFrame( safe.m_left, safe.m_right );
     ViewS v;
     v.m_width = GetRenderWidth();
     v.m_height = GetRenderHeight();
@@ -1440,6 +1630,7 @@ void Game::draw( float dt )
     m_renderer.draw( m_world, m_effects, v );
     if ( m_launch.m_view ) return;
 
+    uiBegin();
     switch ( m_page )
     {
     case PageE::TITLE: drawTitle(); break;
@@ -1456,7 +1647,11 @@ void Game::draw( float dt )
         break;
     case PageE::PAUSE: drawPause(); break;
     case PageE::RESULT: drawResult(); break;
+    case PageE::MARCH: drawMarch(); break;
+    case PageE::ROUTE: drawRoute(); break;
+    case PageE::DEEDS: drawDeeds(); break;
     }
+    drawNotes( dt );
     m_lastMouse = uiMouse();
     if ( m_settings.m_fps )
     {
@@ -1465,6 +1660,7 @@ void Game::draw( float dt )
                        int( m_world.enemies().size() ), m_renderer.triangles() / 1000 );
         write( t, 22.0f, 694.0f, 16.0f, Green );
     }
+    uiEnd();
 }
 
 // ------------------------------------------------------------------------------------------------------------ the loop
@@ -1522,15 +1718,43 @@ int Game::run()
     applyOptions();
     m_governor.start( m_settings.m_auto );
     m_level = m_settings.open( int( campaign().size() ) ) - 1;
+    m_touch = m_launch.m_touch || onAndroid();
     beginScene();
 
     const GradeE grade = GradeE( m_settings.m_grade );
-    if ( m_launch.m_endless || m_launch.m_level > 0 || m_launch.m_daily > 0 )
+    newDeeds( m_settings, m_settings );   // what an older version's progress is worth already
+    if ( m_launch.m_endless || m_launch.m_level > 0 || m_launch.m_daily > 0 || m_launch.m_stage > 0 || m_launch.m_giant >= 0 )
     {
         m_level = m_launch.m_endless ? -1 : std::min( m_launch.m_level, int( campaign().size() ) ) - 1;
         if ( m_launch.m_daily > 0 ) beginDaily( m_launch.m_daily );
+        else if ( m_launch.m_giant >= 0 )
+        {
+            LevelS l = campaign()[size_t( 5 * m_launch.m_giant + 4 )];
+            l.m_column.resize( 2 );
+            l.m_column[0].m_boss = 600000;
+            l.m_column[0].m_giant = m_launch.m_giant;
+            l.m_distance = 56.0f;
+            begin( graded( l, grade, m_settings.m_players ) );
+        }
+        else if ( m_launch.m_stage > 0 )
+        {
+            // Straight into a stage, with a squad as large as usual there.
+            static const int Usual[Stages] = { 0, 400, 800, 1800, 3500 };
+            MarchS          &m = m_settings.m_march = newMarch( grade, m_settings.m_players, 1234u );
+            m.m_stage = std::min( m_launch.m_stage, Stages );
+            m.m_fallen = 40 * ( m.m_stage - 1 );
+            m.m_back = m.m_stage > 1 ? 30 : 0;
+            m.m_kills = 5000 * ( m.m_stage - 1 );
+            for ( PackS &pack : m.m_pack ) pack.m_soldiers = Usual[m.m_stage - 1] / m.m_players;
+            if ( m.m_stage > 1 ) m.m_pack[0].m_trade[1] = 1;
+            if ( m_launch.m_page != "route" && m_launch.m_page != "march" )
+            {
+                if ( m.m_stage > 1 ) m.m_route = routesOf( m )[0];
+                beginStage();
+            }
+        }
         else begin( graded( m_launch.m_endless ? endlessLevel() : campaign()[size_t( m_level )], grade, m_settings.m_players ) );
-        for ( float t = 0.0f; t < m_launch.m_skip; t += 1.0f / 60.0f )
+        for ( float t = 0.0f; t < m_launch.m_skip && !m_scene; t += 1.0f / 60.0f )
         {
             InputS in[MaxPlayers];
             for ( int p = 0; p < m_world.players(); p++ ) in[p] = m_bots[p].play( m_world, 1.0f / 60.0f );
@@ -1552,6 +1776,10 @@ int Game::run()
     }
     const std::string &p = m_launch.m_page;
     if ( p == "levels" ) open( PageE::LEVELS );
+    if ( p == "march" ) open( PageE::MARCH );
+    if ( p == "route" ) open( PageE::ROUTE );
+    if ( p == "deeds" || p == "stats" ) open( PageE::DEEDS );
+    if ( p == "stats" ) m_sheet = 1;
     if ( p == "endless" ) open( PageE::ENDLESS );
     if ( p == "daily" ) open( PageE::DAILY );
     if ( p == "upgrades" ) open( PageE::UPGRADES );
@@ -1559,7 +1787,7 @@ int Game::run()
     if ( p.rfind( "help", 0 ) == 0 )
     {
         open( PageE::HELP );
-        m_helpPage = p == "help2" ? 1 : p == "help3" ? 2 : 0;
+        m_helpPage = p == "help2" ? 1 : p == "help3" ? 2 : p == "help4" ? 3 : 0;
     }
     if ( p == "pause" ) m_page = PageE::PAUSE;
     if ( p == "result" ) finish();
@@ -1579,16 +1807,23 @@ int Game::run()
     {
         // A test run takes even steps, so the same call gives the same picture.
         const float dt = m_launch.m_hidden ? 1.0f / 60.0f : std::min( GetFrameTime(), 0.1f );
+        // Android stops the whole loop while another app is in front, and may end the game there without a word.
+        m_away = onAndroid() && GetFrameTime() > 1.0f;
+        if ( onAndroid() && m_clock > m_saved + 5.0f )
+        {
+            m_saved = m_clock;
+            save();
+        }
         const double begun = GetTime();
         update( dt );
         if ( m_launch.m_driven && ( m_clock - told > 0.2f || toldPage != m_page ) )
         {
             // What tools/drive.py goes by.
-            static const char *const Pages[] = { "title", "levels", "endless", "daily", "upgrades", "options", "help", "play", "cards", "pause", "result" };
-            std::printf( "%.2f page=%s focus=%d grade=%d level=%d players=%d wave=%d x=%.2f x2=%.2f count=%d kills=%d state=%d charge=%.2f stars=%d time=%.2f lanes=%.1f/%.1f/%.1f music=%s\n", m_clock, Pages[int( m_page )], m_focus, m_settings.m_grade,
+            static const char *const Pages[] = { "title", "levels", "endless", "daily", "upgrades", "options", "help", "play", "cards", "pause", "result", "march", "route", "deeds" };
+            std::printf( "%.2f page=%s focus=%d grade=%d level=%d players=%d wave=%d x=%.2f x2=%.2f count=%d kills=%d state=%d charge=%.2f stars=%d time=%.2f lanes=%.1f/%.1f/%.1f music=%s stage=%d deeds=%d\n", m_clock, Pages[int( m_page )], m_focus, m_settings.m_grade,
                          m_scene ? 0 : m_world.level().m_number, m_scene ? m_settings.m_players : m_world.players(), m_world.wave(), m_world.squad().m_x,
                          m_world.squad( m_world.players() - 1 ).m_x, m_world.count(), m_world.kills(), int( m_world.state() ), m_world.strikeCharge(), m_settings.starsWon(), m_world.time(),
-                         m_renderer.laneAt( 0.2f ), m_renderer.laneAt( 0.5f ), m_renderer.laneAt( 0.8f ), m_audio.playing() );
+                         m_renderer.laneAt( 0.2f ), m_renderer.laneAt( 0.5f ), m_renderer.laneAt( 0.8f ), m_audio.playing(), m_settings.m_march.m_stage, int( std::count( std::begin( m_settings.m_deeds ), std::end( m_settings.m_deeds ), 1 ) ) );
             std::fflush( stdout );
             told = m_clock;
             toldPage = m_page;
@@ -1618,7 +1853,7 @@ int Game::run()
         EndDrawing();
         if ( m_settings.m_graphics > 2 && !m_launch.m_hidden && !m_launch.m_driven )
         {
-            const int   hertz = GetMonitorRefreshRate( GetCurrentMonitor() );
+            const int   hertz = onAndroid() ? 60 : GetMonitorRefreshRate( GetCurrentMonitor() );
             const float budget = 1.0f / float( hertz > 20 ? std::min( hertz, 60 ) : 60 );
             // A window nobody sees or a computer at work elsewhere says nothing about the card.
             if ( IsWindowFocused() ) m_settings.m_auto = m_governor.frame( GetFrameTime(), work, budget );

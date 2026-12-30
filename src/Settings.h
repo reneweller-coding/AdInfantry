@@ -5,7 +5,7 @@
  */
 #pragma once
 
-#include "World.h"
+#include "March.h"
 
 #include <string>
 
@@ -32,6 +32,24 @@ struct DayS
     RunS m_best[MaxPlayers];   ///< alone and with two players
 };
 
+/// The farthest march of a grade.
+struct MarchBestS
+{
+    int m_stages = 0;    ///< got through
+    int m_soldiers = 0;  ///< who came through all of them, or the most before the end
+    int m_kills = 0;
+};
+
+/// What is counted over all games; the names in the file are in Settings.cpp in the same order.
+enum class StatE : uint8_t
+{
+    GAMES, TIME, WINS, GATES, BARRIERS, BARRELS, POWDERED, STRIKES, FALLEN, SAVED, THAWED, BURNT, STONE, SAND, ICE, FIRE, DAYS, CLEAN, HANDMADE, DUO,
+    BEST_SQUAD, BEST_BLAST, BEST_WAVE, BEST_CREW,
+    COUNT
+};
+constexpr int Stats = int( StatE::COUNT );
+constexpr int MaxDeeds = 32;   ///< room for achievements, see Deeds.h
+
 struct SettingsS
 {
     // Options
@@ -54,6 +72,10 @@ struct SettingsS
     RunS m_old[Grades];                     ///< records of version 0.1, whose endless mode was another one
     std::vector<DayS> m_days;               ///< the daily runs, the latest first
     long long m_totalKills = 0;
+    long long m_stat[Stats] = {};             ///< see StatE
+    int  m_deeds[MaxDeeds] = {};              ///< 1: this achievement is won, see DeedE
+    MarchBestS m_marches[MaxPlayers][Grades]; ///< the farthest marches, alone and with two players
+    MarchS m_march;                           ///< the march that waits to be continued
 
     /// @return all stars won: every level's three, in whatever grade, and one more for a victory on hard
     int starsWon() const;
@@ -70,6 +92,8 @@ struct SettingsS
      * @return true for a new best
      */
     bool keepDay( int day, int players, const RunS &run );
+    /// Keeps a march when it is the farthest of its grade. @param[in] march it, over @return true for a new best
+    bool keepMarch( const MarchS &march );
     /// @return the day's best, empty when it was not played
     RunS day( int day, int players ) const;
 

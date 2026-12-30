@@ -7,6 +7,8 @@
 
 #include "Lang.h"
 
+#include <rlgl.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -19,7 +21,7 @@ namespace
 constexpr int Sizes[] = { 20, 30, 46, 76, 128 };
 constexpr int Fonts   = 5;
 Font          g_fonts[Fonts];
-float         g_scale = 1.0f;
+float         g_scale = 1.0f, g_left = 0.0f, g_width = 1280.0f;
 
 /// The font just large enough for so many pixels.
 const Font &fontFor( float pixels )
@@ -53,16 +55,38 @@ void uiShutdown()
     for ( Font &f : g_fonts ) UnloadFont( f );
 }
 
-void uiFrame()
+void uiFrame( float left, float right )
 {
     // A narrow window (4:3) keeps 960 units of width.
-    g_scale = std::min( float( GetScreenHeight() ) / 720.0f, float( GetScreenWidth() ) / 960.0f );
-    g_scale = std::max( g_scale, 0.2f );
+    g_left = left;
+    g_width = std::max( 100.0f, float( GetScreenWidth() ) - left - right );
+    g_scale = std::max( std::min( float( GetScreenHeight() ) / 720.0f, g_width / 960.0f ), 0.2f );
+}
+
+void uiBegin()
+{
+    rlPushMatrix();
+    rlTranslatef( g_left, 0.0f, 0.0f );
+}
+
+void uiEnd()
+{
+    rlPopMatrix();
+}
+
+void veil( Color color )
+{
+    DrawRectangleRec( { -g_left, 0.0f, float( GetScreenWidth() ), float( GetScreenHeight() ) }, color );
+}
+
+float uiLeft()
+{
+    return g_left;
 }
 
 float uiWidth()
 {
-    return float( GetScreenWidth() ) / g_scale;
+    return g_width / g_scale;
 }
 
 float uiScale()
@@ -73,7 +97,7 @@ float uiScale()
 Vector2 uiMouse()
 {
     const Vector2 m = GetMousePosition();
-    return { m.x / g_scale, m.y / g_scale };
+    return { ( m.x - g_left ) / g_scale, m.y / g_scale };
 }
 
 float textWidth( const std::string &text, float size )

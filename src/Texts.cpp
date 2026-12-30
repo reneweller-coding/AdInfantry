@@ -15,6 +15,116 @@
 namespace headcount
 {
 
+const char *gradeName( int g )
+{
+    return g == 0 ? L( "Leicht", "Easy" ) : g == 1 ? L( "Normal", "Normal" ) : L( "Schwer", "Hard" );
+}
+
+Color gradeColor( int g )
+{
+    return g == 0 ? Green : g == 1 ? Blue : Red;
+}
+
+const char *themeName( ThemeE t )
+{
+    switch ( t )
+    {
+    case ThemeE::CANYON: return L( "Schlucht", "Canyon" );
+    case ThemeE::DESERT: return L( "Wüste", "Desert" );
+    case ThemeE::GLACIER: return L( "Gletscher", "Glacier" );
+    default: return L( "Glut", "Embers" );
+    }
+}
+
+Color themeColor( ThemeE t )
+{
+    switch ( t )
+    {
+    case ThemeE::CANYON: return { 128, 134, 150, 255 };
+    case ThemeE::DESERT: return { 206, 142, 70, 255 };
+    case ThemeE::GLACIER: return { 96, 162, 220, 255 };
+    default: return { 176, 60, 40, 255 };
+    }
+}
+
+const char *giantName( GiantE giant )
+{
+    switch ( giant )
+    {
+    case GiantE::STONE: return L( "Steinriese", "Stone giant" );
+    case GiantE::SAND: return L( "Sandriese", "Sand giant" );
+    case GiantE::ICE: return L( "Eisriese", "Ice giant" );
+    default: return L( "Feuerriese", "Fire giant" );
+    }
+}
+
+const char *giantText( GiantE giant )
+{
+    switch ( giant )
+    {
+    case GiantE::STONE: return L( "Er wirft Felsen: raus aus dem roten Kreis!", "He throws rocks: get out of the red circle!" );
+    case GiantE::SAND: return L( "Er taucht ab: Unten trifft ihn nichts. Der Sandhügel zeigt, wo er hochkommt.", "He dives: nothing hits him below. The mound of sand shows where he comes up." );
+    case GiantE::ICE: return L( "Er friert Tore ein. Schieß das Eis herunter, sonst bringen sie nichts!", "He freezes gates. Shoot the ice off or they bring nothing!" );
+    default: return L( "Er legt eine Feuerspur: zur Seite! Auch die Roten verbrennen darin.", "He lays a trail of fire: step aside! The reds burn in it too." );
+    }
+}
+
+const char *routeName( RouteE route )
+{
+    switch ( route )
+    {
+    case RouteE::SNIPER: return L( "Über den Grat", "Over the ridge" );
+    case RouteE::FLAMER: return L( "Durch die Köhlerei", "Past the charcoal kilns" );
+    case RouteE::MEDIC: return L( "Am Lazarett vorbei", "Past the field hospital" );
+    case RouteE::RECRUITS: return L( "Durch die Dörfer", "Through the villages" );
+    case RouteE::STRIKE: return L( "Am Flugplatz vorbei", "Past the airfield" );
+    default: return L( "Der ruhige Weg", "The quiet way" );
+    }
+}
+
+std::string routeGain( const MarchS &march, RouteE route )
+{
+    PackS now[MaxPlayers];
+    packFor( march, route, now );
+    int more = -march.soldiers();
+    for ( int p = 0; p < march.m_players; p++ ) more += now[p].m_soldiers;
+    switch ( route )
+    {
+    case RouteE::SNIPER: return march.m_players > 1 ? L( "ein Scharfschütze für jeden Trupp", "a sharpshooter for each squad" ) : L( "ein Scharfschütze", "a sharpshooter" );
+    case RouteE::FLAMER: return march.m_players > 1 ? L( "ein Flammenwerfer für jeden Trupp", "a flamethrower for each squad" ) : L( "ein Flammenwerfer", "a flamethrower" );
+    case RouteE::MEDIC: return march.m_players > 1 ? L( "ein Sanitäter für jeden Trupp", "a medic for each squad" ) : L( "ein Sanitäter", "a medic" );
+    case RouteE::RECRUITS: return grouped( more ) + L( " neue Kameraden", " new comrades" );
+    case RouteE::STRIKE: return L( "Luftschlag sofort bereit, lädt schneller", "air strike ready at once, loads faster" );
+    default: return more > 0 ? grouped( more ) + L( " Gefallene kommen zurück", " fallen come back" ) : std::string( L( "niemand ist gefallen, niemand kommt zurück", "nobody fell, nobody comes back" ) );
+    }
+}
+
+const char *routeCost( RouteE route )
+{
+    switch ( route )
+    {
+    case RouteE::SNIPER: return L( "viel mehr Gegner", "many more enemies" );
+    case RouteE::FLAMER: return L( "viele Ausbrecher", "many runners" );
+    case RouteE::MEDIC: return L( "viele Schildträger", "many shield bearers" );
+    case RouteE::RECRUITS: return L( "viele dicke Brocken", "many big lads" );
+    case RouteE::STRIKE: return L( "ein kleinerer Riese mehr", "one more, smaller giant" );
+    default: return L( "kein Haken", "no catch" );
+    }
+}
+
+CardE routeCard( RouteE route )
+{
+    switch ( route )
+    {
+    case RouteE::SNIPER: return CardE::SNIPER;
+    case RouteE::FLAMER: return CardE::FLAMER;
+    case RouteE::MEDIC: return CardE::MEDIC;
+    case RouteE::RECRUITS: return CardE::RECRUITS;
+    case RouteE::STRIKE: return CardE::BOMBS;
+    default: return CardE::FLAG;
+    }
+}
+
 const char *cardName( CardE card )
 {
     switch ( card )
@@ -270,6 +380,13 @@ std::string taskValue( const LevelS &level, int value )
 bool taskIsLimit( TaskE task )
 {
     return task == TaskE::TIME || task == TaskE::GIANT || task == TaskE::NO_STRIKE || task == TaskE::RUNNERS;
+}
+
+std::string dailyText( int day, const RunS &run, int players )
+{
+    std::string s = "Headcount " + dayText( day ) + L( ": Welle ", ": wave " ) + std::to_string( run.m_wave );
+    if ( players > 1 ) s += L( " zu zweit", ", two players" );
+    return s + "\n" + grouped( run.m_kills ) + L( " Gegner in ", " enemies in " ) + clockText( run.m_time ) + "  (" + modNames( dailyLevel( day ).m_mods ) + ")";
 }
 
 std::string clockText( int seconds )

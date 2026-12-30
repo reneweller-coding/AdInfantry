@@ -5,6 +5,8 @@
  */
 #include "Audio.h"
 
+#include "Platform.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -192,6 +194,11 @@ void Audio::init( const std::string &musicDir )
     add( SoundE::CRACK, Maker( 0.35f, 22 ).hiss( 0, 500, 4500, 0.0005f, 0.03f, 1.4f ).tone( 0, 480, 160, 0.03f, 0.05f, 0.7f, 0.5f ).hiss( 0.03f, 900, 3500, 0.001f, 0.04f, 0.8f ).tone( 0.01f, 1460, 1460, 1, 0.05f, 0.25f ).done( 0.5f, 0.05f ), 5, 0.05f );
     add( SoundE::SNIPE, Maker( 0.7f, 23 ).hiss( 0, 900, 7000, 0.0004f, 0.018f, 1.6f ).tone( 0, 900, 120, 0.02f, 0.05f, 0.9f, 0.5f ).drive( 1.8f ).hiss( 0.03f, 300, 1800, 0.004f, 0.16f, 0.35f ).done( 0.6f, 0.2f ), 4, 0.08f );
     add( SoundE::FLAME, Maker( 0.42f, 24 ).hiss( 0, 160, 1100, 0.08f, 0.16f, 1.0f ).hiss( 0, 900, 2600, 0.06f, 0.12f, 0.3f ).done( 0.32f, 0.14f ), 5, 0.13f );
+    // The giants: earth being dug up, frost creeping over iron, ice that breaks, a strip that catches fire.
+    add( SoundE::DIG, Maker( 1.1f, 31 ).hiss( 0, 90, 700, 0.06f, 0.4f, 1.6f ).hiss( 0.1f, 400, 1800, 0.1f, 0.25f, 0.5f ).tone( 0, 62, 38, 0.3f, 0.45f, 0.8f, 0.3f ).drive( 1.6f ).done( 0.8f, 0.3f ), 2, 0.3f );
+    add( SoundE::FREEZE, Maker( 1.0f, 32 ).hiss( 0, 2500, 9000, 0.12f, 0.3f, 0.7f ).tone( 0.0f, 1900, 2900, 0.2f, 0.3f, 0.16f ).tone( 0.08f, 2530, 3700, 0.2f, 0.25f, 0.13f ).tone( 0.2f, 3170, 4100, 0.15f, 0.3f, 0.1f ).done( 0.5f, 0.3f ), 2, 0.3f );
+    add( SoundE::THAW, Maker( 0.6f, 33 ).hiss( 0, 1800, 9000, 0.001f, 0.05f, 1.2f ).tone( 0, 2100, 1900, 0.4f, 0.09f, 0.4f ).tone( 0.05f, 2800, 2650, 0.4f, 0.08f, 0.32f ).tone( 0.11f, 3500, 3350, 0.4f, 0.09f, 0.25f ).done( 0.5f, 0.1f ), 4, 0.06f );
+    add( SoundE::BLAZE, Maker( 1.6f, 34 ).hiss( 0, 120, 900, 0.08f, 0.6f, 1.4f ).hiss( 0.02f, 700, 2600, 0.05f, 0.35f, 0.6f ).tone( 0, 90, 46, 0.1f, 0.3f, 0.7f, 0.3f ).drive( 1.5f ).done( 0.8f, 0.5f ), 2, 0.3f );
     add( SoundE::HEAL, tune( { { 0.0f, 79 }, { 0.07f, 83 }, { 0.14f, 86 } }, 0.8f, 0.2f, 0.05f, 0.35f ), 2, 0.5f );
     add( SoundE::WAVE, tune( { { 0.0f, 67 }, { 0.1f, 74 }, { 0.2f, 79 }, { 0.2f, 71 } }, 1.4f, 0.32f, 0.4f, 0.6f ), 1, 0.5f );
     add( SoundE::CARD, tune( { { 0.0f, 72 }, { 0.05f, 79 }, { 0.1f, 88 } }, 0.8f, 0.2f, 0.15f, 0.45f ), 2, 0.1f );
@@ -315,7 +322,16 @@ void Audio::take( const World &world )
         case EventE::BOSS_STOMP: play( SoundE::STOMP, 1.0f, 1.0f, e.m_x ); break;
         case EventE::BOSS_DEAD: play( SoundE::BREAK, 1.0f, 0.7f, e.m_x ); break;
         case EventE::BOSS_THROW: play( SoundE::THROW, 0.9f, 1.0f, e.m_x ); break;
-        case EventE::ROCK: play( SoundE::STOMP, 0.9f, 1.25f, e.m_x ); break;
+        case EventE::ROCK:
+            play( SoundE::STOMP, 0.9f, e.m_value == int( GiantE::ICE ) ? 1.45f : 1.25f, e.m_x );
+            if ( e.m_value == int( GiantE::ICE ) ) play( SoundE::THAW, 0.7f, 0.8f, e.m_x );
+            break;
+        case EventE::BOSS_DIVE: play( SoundE::DIG, 0.95f, 0.9f, e.m_x ); break;
+        case EventE::BOSS_RISE: play( SoundE::DIG, 1.0f, 1.15f, e.m_x ); break;
+        case EventE::FREEZE: play( SoundE::FREEZE, 0.9f, 1.0f, e.m_x ); break;
+        case EventE::THAW: play( SoundE::THAW, 0.85f, wobble( count ), e.m_x ); break;
+        case EventE::ICED: play( SoundE::BAD_GATE, 0.6f, 1.3f, e.m_x ); break;
+        case EventE::FIRE: play( SoundE::BLAZE, 1.0f, 1.0f, e.m_x ); break;
         case EventE::SHIELD_HIT: play( SoundE::CLANK, 0.32f * far, 1.35f * wobble( count ), e.m_x ); break;
         case EventE::SHIELD_BREAK: play( SoundE::CRACK, 0.6f * far, wobble( count ), e.m_x ); break;
         case EventE::BARREL: play( SoundE::BREAK, 0.7f * far, 1.3f * wobble( count ), e.m_x ); break;
@@ -359,7 +375,7 @@ void Audio::update( float dt, float crowd )
             m_playing = m_wanted;
             static const char *const Files[] = { "", "menu", "battle_a", "battle_b", "boss" };
             const std::string        file = m_dir + "/" + Files[int( m_playing )] + ".ogg";
-            if ( m_playing != MoodE::SILENT && FileExists( file.c_str() ) )
+            if ( m_playing != MoodE::SILENT && dataExists( file ) )
             {
                 m_music = LoadMusicStream( file.c_str() );
                 m_music.looping = true;
@@ -379,7 +395,7 @@ void Audio::update( float dt, float crowd )
 void Audio::write( const std::string &dir )
 {
     static const char *const Names[] = { "shot", "minigun", "cannon", "pop", "brute", "ding", "big_gate", "bad_gate", "rapid", "clank", "break", "boom", "whistle", "ready",
-                                         "thud", "stomp", "door", "horn", "win", "lose", "move", "ok", "back", "star", "promote", "throw", "crack", "snipe", "flame", "heal", "wave", "card", "alarm", "march" };
+                                         "thud", "stomp", "door", "horn", "win", "lose", "move", "ok", "back", "star", "promote", "throw", "crack", "snipe", "flame", "heal", "wave", "card", "alarm", "dig", "freeze", "thaw", "blaze" };
     for ( size_t i = 0; i < m_raw.size() && i < sizeof( Names ) / sizeof( Names[0] ); i++ )
     {
         std::vector<short> pcm;

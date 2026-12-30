@@ -15,6 +15,7 @@ float Bot::worth( const World &world, const GateS &g ) const
 {
     // In soldiers, roughly.
     const float n = float( world.count() );
+    if ( g.m_ice > 0.6f * g.m_iceMax && g.m_s < 4.0f ) return 0.0f;   // still frozen: too late
     switch ( g.m_kind )
     {
     case GateE::PLUS: return float( g.m_value );
@@ -44,15 +45,17 @@ float Bot::stand( const World &world, const std::vector<GateS> &gates, float sid
 float Bot::dodge( const World &world, float target ) const
 {
     const SquadS &me = world.squad( m_player );
-    for ( const RockS &r : world.rocks() )
+    auto          leave = [&]( float x, float half )
     {
-        const float reach = RockRadius + me.m_halfWidth + 0.35f;
-        if ( std::fabs( target - r.m_x ) >= reach ) continue;
+        const float reach = half + me.m_halfWidth + 0.35f;
+        if ( std::fabs( target - x ) >= reach ) return;
         // To the nearer side, unless the wall is in the way.
-        const float a = r.m_x - reach, b = r.m_x + reach;
+        const float a = x - reach, b = x + reach;
         const bool  left = a > -SquadReach && ( b > SquadReach || std::fabs( a - me.m_x ) < std::fabs( b - me.m_x ) );
         target = left ? a : std::min( b, SquadReach );
-    }
+    };
+    for ( const FireS &f : world.fires() ) if ( f.m_time > 0.4f ) leave( f.m_x, FireHalf );
+    for ( const RockS &r : world.rocks() ) if ( !r.m_frost ) leave( r.m_x, r.m_by == GiantE::FIRE ? FireHalf : RockRadius );
     return target;
 }
 
@@ -97,8 +100,8 @@ void Bot::decide( const World &world )
     else if ( room > 0.0f )
     {
         const float need = barrier ? float( barrier->m_hp ) / dps + 3.2f : 1e9f;
-        // With a head count this small the +1 gates grow faster than anything.
-        const bool  worthy = barrier && prize > 0.25f * float( world.count() ) * std::min( 1.0f, need / 8.0f );
+        // With a head count this small the +1 gates grow faster than anything. What falls at once is worth it anyway: more waits behind.
+        const bool  worthy = barrier && ( prize > 0.25f * float( world.count() ) * std::min( 1.0f, need / 8.0f ) || ( !casual && float( barrier->m_hp ) < 1.5f * dps ) );
         const float left = 14.4f * float( world.level().m_leftValue ) + special;
         if ( worthy && !collector && need < room * ( casual ? 0.9f : 1.0f ) ) m_plan = PlanE::RIGHT;
         else if ( !holder && room > ( casual ? 2.0f : 1.4f ) && ( collector || left > 0.04f * float( world.count() ) ) ) m_plan = PlanE::LEFT;
@@ -125,7 +128,7 @@ void Bot::decide( const World &world )
         }
         for ( const BossS &o : world.bosses() )
         {
-            if ( o.m_s < 34.0f ) bins[binOf( o.m_x )] += 400.0f / ( 3.0f + std::max( 0.0f, o.m_s ) );
+            if ( o.m_s < 34.0f && o.open() ) bins[binOf( o.m_x )] += 400.0f / ( 3.0f + std::max( 0.0f, o.m_s ) );
         }
         const int reach = std::max( 0, int( me.m_halfWidth / 1.5f ) );
         float     best = -1.0f, bestX = me.m_x;
@@ -190,6 +193,22 @@ int Bot::pick( const World &world )
     for ( int i = 1; i < int( offer.size() ); i++ )
     {
         if ( Value[int( offer[size_t( i )] )] > Value[int( offer[size_t( best )] )] ) best = i;
+    }
+    return best;
+}
+
+int Bot::route( const MarchS &march )
+{
+    // Back come the fallen when they are worth it; else a beginner takes any way, a practised one soldiers before specialists.
+    const std::vector<RouteE> all = routesOf( march );
+    if ( all.empty() ) return -1;
+    if ( march.m_back * 4 > march.soldiers() ) return int( all.size() ) - 1;
+    if ( m_skill != SkillE::GOOD ) return int( m_rng() % unsigned( all.size() - 1 ) );
+    int best = 0, most = -1;
+    for ( size_t i = 0; i < all.size(); i++ )
+    {
+        static const int Worth[Routes] = { 0, 3, 2, 3, 4, 2 };
+        if ( Worth[int( all[i] )] > most ) most = Worth[int( all[best = int( i )] )];
     }
     return best;
 }

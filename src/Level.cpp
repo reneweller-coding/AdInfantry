@@ -87,10 +87,11 @@ struct WriterS
         return *this;
     }
 
-    /// A giant in the k-th segment.
-    WriterS &boss( int k, int hp )
+    /// A giant in the k-th segment. @param[in] giant which one, -1 the world's own
+    WriterS &boss( int k, int hp, int giant = -1 )
     {
         m_level.m_column[size_t( k )].m_boss = hp;
+        m_level.m_column[size_t( k )].m_giant = giant;
         return *this;
     }
 
@@ -197,7 +198,7 @@ std::vector<LevelS> build()
         .tuned( 2.49f, 3.16f, 2.03f, 70, 35, 35, 70, 65, 60 );
     level( "Zwei Riesen", "Two Giants", ThemeE::DESERT, 8, 2.4f ).left( "+9r+10(MS)+9r+16", 2 ).right( 6, 280, 2.8f, 5, 12, 1.7f )
         .column( 16000, 6, 1.4f, 13.0f, 0.46f, 16 ).boss( 2, 6000 ).boss( 5, 30000 ).walls( 2 ).guests( 8, 8 ).task( TaskE::GIANT )
-        .tuned( 4.08f, 3.93f, 3.38f, 55, 30, 75, 20, 20, 20 );
+        .tuned( 4.08f, 3.93f, 3.05f, 55, 30, 30, 20, 25, 25 );
     // ---- The glacier: work for the gates.
     level( "Kalte Füße", "Cold Feet", ThemeE::GLACIER, 10, 2.4f ).left( "+18(MF)+24(P%)+12", 2, 0.3f ).right( 6, 320, 2.8f, 6, 13, 1.7f )
         .column( 18000, 6, 1.8f, 16.0f, 0.46f, 20 ).prizes( "..S.F." ).walls( 4 ).guests( 10, 0 ).task( TaskE::NO_STRIKE )
@@ -213,7 +214,7 @@ std::vector<LevelS> build()
         .tuned( 2.36f, 2.13f, 3.74f, 95, 50, 50, 0, 3, 0 );
     level( "Der Eisriese", "The Ice Giant", ThemeE::GLACIER, 14, 2.5f ).left( "+7-+4r+7(SM)-+12(P%)-+6", 3, 0.2f ).right( 6, 500, 2.9f, 6, 18, 1.8f )
         .column( 23000, 6, 2.2f, 24.0f, 0.46f, 20 ).boss( 3, 30000 ).boss( 5, 120000 ).walls( 3 ).guests( 10, 12 ).task( TaskE::GIANT )
-        .tuned( 3.93f, 4.02f, 2.25f, 190, 2200, 110, 20, 25, 25 );
+        .tuned( 3.55f, 4.02f, 2.25f, 190, 130, 110, 15, 20, 20 );
     // ---- The embers: everything at once.
     level( "Glut", "Embers", ThemeE::EMBER, 16, 2.5f ).left( "+16(SF)+16(P%)+16(M%)", 4, 0.3f ).right( 9, 600, 2.6f, 5, 20, 1.6f )
         .column( 25000, 6, 2.6f, 28.0f, 0.45f, 24 ).prizes( "..M.S." ).walls( 5 ).guests( 14, 18 ).task( TaskE::BARRIERS )
@@ -228,9 +229,9 @@ std::vector<LevelS> build()
         .column( 36000, 6, 2.0f, 34.0f, 0.46f, 24 ).prizes( "..F.M." ).walls( 4 ).guests( 24, 20 ).task( TaskE::TIME )
         .tuned( 2.49f, 3.31f, 2.25f, 320, 160, 170, 135, 140, 150 );
     level( "Das letzte Tor", "The Last Gate", ThemeE::EMBER, 20, 2.6f ).left( "+5r+3-+6.3c.3+6(SF)+10(Mx)+12r+8", 5, 0.4f ).right( 7, 800, 2.9f, 7, 30, 1.8f )
-        .column( 40000, 7, 2.6f, 50.0f, 0.44f, 24 ).boss( 2, 20000 ).boss( 4, 120000 ).boss( 6, 600000 )
+        .column( 40000, 7, 2.6f, 50.0f, 0.44f, 24 ).boss( 2, 20000, int( GiantE::SAND ) ).boss( 4, 120000, int( GiantE::ICE ) ).boss( 6, 600000 )
         .prizes( "..S.F.M" ).doors().walls( 6 ).guests( 16, 30 ).task( TaskE::GIANT )
-        .tuned( 4.12f, 6.40f, 4.00f, 3700, 4000, 2000, 10, 15, 15 );
+        .tuned( 4.12f, 6.40f, 4.00f, 7100, 9000, 10500, 10, 15, 20 );
     return all;
 }
 
@@ -240,6 +241,55 @@ const std::vector<LevelS> &campaign()
 {
     static const std::vector<LevelS> all = build();
     return all;
+}
+
+LevelS marchStage( int stage, unsigned seed )
+{
+    WriterS     w;
+    LevelS     &l = w.m_level;
+    const char *gates[3] = {};
+    auto        any = [&]( const char *a, const char *b, const char *c ) { gates[0] = a; gates[1] = b; gates[2] = c; return gates[( seed / 5u + unsigned( stage ) ) % 3u]; };
+    l.m_stage = stage;
+    l.m_start = 20;
+    switch ( stage )
+    {
+    case 1:
+        l.m_de = "Aufbruch";
+        l.m_en = "Setting Out";
+        l.m_theme = ThemeE::CANYON;
+        l.m_speed = 2.2f;
+        w.left( any( "+14(P%)+20", "+10r+12(P%)+20", "+18(%P)+20" ), 1 ).right( 4, 150, 2.0f, 4, 5, 1.35f ).column( 4500, 4, 1.0f, 3.0f, 0.48f, 6 ).guests( 2, 6 );
+        break;
+    case 2:
+        l.m_de = "Durststrecke";
+        l.m_en = "The Dry Stretch";
+        l.m_theme = ThemeE::DESERT;
+        l.m_speed = 2.35f;
+        w.left( any( "+10-+9(SF)+14", "+8r+10(FM)+14", "+9(P%)-+8(SM)+14" ), 1, 0.2f ).right( 4, 600, 1.8f, 4, 10, 1.3f ).column( 6000, 4, 1.6f, 4.5f, 0.46f, 10 ).boss( 3, 5000 ).guests( 5, 6 );
+        break;
+    case 3:
+        l.m_de = "Der Pass";
+        l.m_en = "The Pass";
+        l.m_theme = ThemeE::GLACIER;
+        l.m_speed = 2.4f;
+        w.left( any( "+9r+8(MF)+16", "+6.3c.3+8(SM)+14", "+12(P%)+7(FS)+14" ), 2 ).right( 5, 1000, 1.7f, 5, 14, 1.3f ).column( 7500, 5, 2.2f, 7.0f, 0.46f, 12 ).boss( 4, 14000 ).walls( 2 ).guests( 5, 8 );
+        break;
+    case 4:
+        l.m_de = "Die Klamm";
+        l.m_en = "The Gorge";
+        l.m_theme = ThemeE::CANYON;
+        l.m_speed = 2.5f;
+        w.left( any( "+8-+6(SM)+9(P%)+12", "+7r+9(MF)-+12", "+6.2c.2+8(FS)+12" ), 3 ).right( 5, 1800, 1.7f, 5, 20, 1.3f ).column( 9000, 5, 3.0f, 10.0f, 0.46f, 14 ).boss( 2, 9000 ).boss( 4, 26000 ).walls( 2 ).guests( 7, 12 );
+        break;
+    default:
+        l.m_de = "Die Festung";
+        l.m_en = "The Fortress";
+        l.m_theme = ThemeE::EMBER;
+        l.m_speed = 2.5f;
+        w.left( any( "+12r+8(P%)+8(FS)+12", "+8.3c.3+6(MP)+12", "+9-+6(SM)+6r+8(P%)+12" ), 4 ).right( 5, 3000, 1.7f, 5, 28, 1.3f ).column( 12000, 6, 4.0f, 15.0f, 0.45f, 18 ).boss( 3, 16000, int( GiantE::SAND ) ).boss( 5, 70000 ).walls( 4 ).guests( 9, 16 );
+        break;
+    }
+    return l;
 }
 
 LevelS graded( const LevelS &level, GradeE grade, int players )

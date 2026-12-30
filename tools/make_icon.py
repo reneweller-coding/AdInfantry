@@ -1,7 +1,8 @@
 """Draws Headcount's icon: one blue helmet in front of a sea of red ones, in a rounded badge.
 
 Writes res/headcount.ico (16 to 256 px, res/headcount.rc puts it on the exe), res/headcount.png (1024 px) and
-assets/icon/icon128.png (built into the program: the window's icon on every platform).
+assets/icon/icon128.png (built into the program: the window's icon on every platform), and android/res: the plain icon
+and the adaptive one, whose two layers of 108 dp the phone cuts to its own shape (the middle 66 dp always stay).
 
     python tools/make_icon.py
 
@@ -68,7 +69,8 @@ def head( img, x, y, r, helmet, skin, line, angry, simple ):
     d.ellipse( ( x - 0.62 * r, y - 1.2 * r, x - 0.18 * r, y - 0.86 * r ), fill = shade( helmet, 1.75 ) )
 
 
-def draw( simple ):
+def draw( simple, layer = None ):
+    """The badge; or for Android only the "back" (the reds) or the "front" (the blue one), square and without the edge."""
     img = gradient( ( 250, 196, 120 ), ( 150, 62, 44 ) )
     line = 34 if simple else 20
     red, blue, skin = ( 226, 44, 32 ), ( 34, 112, 246 ), ( 246, 190, 146 )
@@ -79,11 +81,14 @@ def draw( simple ):
             head( img, x * S, y * S, r * 0.8 * S, red, skin, line, True, simple )
         haze = Image.new( "RGBA", img.size, ( 250, 190, 120, 0 if simple else 34 ) )
         img.alpha_composite( haze )
+    if layer == "back": return img
+    if layer == "front": img = Image.new( "RGBA", ( S, S ), ( 0, 0, 0, 0 ) )
     # He who stands against them.
     d = ImageDraw.Draw( img )
     d.rounded_rectangle( ( 0.24 * S - line, 0.86 * S - line, 0.76 * S + line, 1.2 * S ), int( 0.16 * S ), fill = INK )
     d.rounded_rectangle( ( 0.24 * S, 0.86 * S, 0.76 * S, 1.2 * S ), int( 0.15 * S ), fill = shade( blue, 0.8 ) )
     head( img, 0.5 * S, 0.74 * S, 0.27 * S if not simple else 0.31 * S, blue, skin, int( 1.4 * line ), False, simple )
+    if layer == "front": return img
     # The badge.
     mask = Image.new( "L", ( S, S ), 0 )
     ImageDraw.Draw( mask ).rounded_rectangle( ( 24, 24, S - 24, S - 24 ), 400, fill = 255 )
@@ -102,3 +107,32 @@ full.resize( ( 128, 128 ), Image.LANCZOS ).save( os.path.join( ROOT, "assets", "
 sizes = [256, 128, 64, 48, 32, 24, 16]
 pics = [( small if s <= 32 else full ).resize( ( s, s ), Image.LANCZOS ) for s in sizes]
 pics[0].save( os.path.join( ROOT, "res", "headcount.ico" ), sizes = [( s, s ) for s in sizes], append_images = pics[1:] )
+
+# Android. The layers are larger than what shows: the drawing shrinks to two thirds and the sky goes on around it.
+back, front = draw( False, "back" ), draw( False, "front" )
+k = int( S * 0.64 )
+o = ( S - k ) // 2
+sky = back.resize( ( S, S ), Image.LANCZOS )
+hero = Image.new( "RGBA", ( S, S ), ( 0, 0, 0, 0 ) )
+hero.paste( front.resize( ( k, k ), Image.LANCZOS ), ( o, o + int( 0.03 * S ) ) )
+# His shoulders reach the lower edge.
+d = ImageDraw.Draw( hero )
+low = o + int( 0.03 * S ) + k - 2
+d.rectangle( ( o + int( 0.24 * k ) - 15, low, o + int( 0.76 * k ) + 15, S ), fill = INK )
+d.rectangle( ( o + int( 0.24 * k ), low, o + int( 0.76 * k ), S ), fill = shade( ( 34, 112, 246 ), 0.8 ) )
+RES = os.path.join( ROOT, "android", "res" )
+for name, dp in ( ( "mdpi", 1 ), ( "hdpi", 1.5 ), ( "xhdpi", 2 ), ( "xxhdpi", 3 ), ( "xxxhdpi", 4 ) ):
+    folder = os.path.join( RES, "mipmap-" + name )
+    os.makedirs( folder, exist_ok = True )
+    full.resize( ( int( 48 * dp ), ) * 2, Image.LANCZOS ).save( os.path.join( folder, "ic_launcher.png" ) )
+    sky.convert( "RGB" ).resize( ( int( 108 * dp ), ) * 2, Image.LANCZOS ).save( os.path.join( folder, "ic_launcher_background.png" ) )
+    hero.resize( ( int( 108 * dp ), ) * 2, Image.LANCZOS ).save( os.path.join( folder, "ic_launcher_foreground.png" ) )
+os.makedirs( os.path.join( RES, "mipmap-anydpi-v26" ), exist_ok = True )
+with open( os.path.join( RES, "mipmap-anydpi-v26", "ic_launcher.xml" ), "w", encoding = "utf-8", newline = "\n" ) as x:
+    x.write( '''<?xml version="1.0" encoding="utf-8"?>
+<!-- The adaptive icon; tools/make_icon.py draws both layers. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>
+''' )

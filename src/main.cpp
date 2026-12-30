@@ -6,6 +6,7 @@
 #include "Assets.h"
 #include "Game.h"
 #include "Lang.h"
+#include "Platform.h"
 #include "Settings.h"
 #include "Sim.h"
 #include "Texts.h"
@@ -16,6 +17,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <sstream>
+#include <string>
+#include <vector>
 
 #ifdef _WIN32
 // A laptop with two GPUs: the fast one, please (NVIDIA's and AMD's drivers look for these names in the program).
@@ -31,6 +35,7 @@ namespace headcount
 
 std::string assetsDir()
 {
+    if ( onAndroid() ) return "assets";   // inside the package
     const std::string beside = std::string( GetApplicationDirectory() ) + "assets";
     std::error_code   ec;
     return std::filesystem::is_directory( beside, ec ) ? beside : std::string( HEADCOUNT_ROOT ) + "/assets";
@@ -44,12 +49,14 @@ namespace
 const char *const Help = R"(Headcount - a gate shooter
 
   --windowed, --fullscreen, --size WxH, --lang de|en, --graphics 0..3 (3 automatic), --mute, --settings-dir DIR
-  --level N, --endless, --daily [YYYYMMDD], --grade 0..2, --players 1|2   start at once
+  --level N, --stage N, --endless, --daily [YYYYMMDD], --grade 0..2, --players 1|2   start at once
   --demo                               the computer plays
+  --touch [--inset N]                  fingers instead of keys, as on a phone (the mouse is one; N pixels at the sides belong to a camera)
 
   Checks:   --sim [--suite NAME]   --par [--level N] [--seeds N]   --tune [--level N] [--seeds N]
+            --march-par, --march-tune [--grade G] [--players N] [--seeds N]
   Pictures: --screenshot FILE.png [--shot-at S] [--shot-every S --shots N] [--skip S] [--count N[,N]] [--give 5,6,7]
-            [--page levels|endless|daily|cards|upgrades|options|help|help2|help3|pause|result] [--view 1..12] [--today YYYYMMDD]
+            [--page levels|march|route|endless|daily|cards|upgrades|deeds|stats|options|help..help4|pause|result] [--view 1..12] [--today YYYYMMDD]
   Keys:     --driven --settings-dir DIR   hidden window that takes keys (tools/drive.py)
   Also:     --bench S, --quit-after S, --sounds DIR, --version, --help
 )";
@@ -60,9 +67,21 @@ int main( int argc, char **argv )
 {
     using namespace headcount;
     LaunchS     launch;
-    bool        sim = false, par = false, tune = false;
+    bool        sim = false, par = false, tune = false, marchPar = false, marchTune = false;
     std::string suite;
     int         seeds = 6;
+    // Android gives no command line; a test leaves its options in a system property.
+    std::vector<std::string> words;
+    std::vector<char *>      pointers;
+    if ( onAndroid() )
+    {
+        std::istringstream options( testOptions() );
+        words.push_back( "Headcount" );
+        for ( std::string word; options >> word; ) words.push_back( word );
+        for ( std::string &word : words ) pointers.push_back( word.data() );
+        argc = int( pointers.size() );
+        argv = pointers.data();
+    }
     for ( int i = 1; i < argc; i++ )
     {
         const std::string a = argv[i];
@@ -86,6 +105,8 @@ int main( int argc, char **argv )
         else if ( a == "--suite" ) suite = next();
         else if ( a == "--par" ) par = true;
         else if ( a == "--tune" ) tune = true;
+        else if ( a == "--march-tune" ) marchTune = true;
+        else if ( a == "--march-par" ) marchPar = true;
         else if ( a == "--seeds" ) seeds = std::atoi( next() );
         else if ( a == "--settings-dir" ) launch.m_settingsDir = next();
         else if ( a == "--level" ) launch.m_level = std::atoi( next() );
@@ -95,6 +116,10 @@ int main( int argc, char **argv )
         else if ( a == "--players" ) launch.m_players = std::min( std::max( std::atoi( next() ), 1 ), MaxPlayers );
         else if ( a == "--give" ) launch.m_give = next();
         else if ( a == "--grade" ) launch.m_grade = std::min( std::max( std::atoi( next() ), 0 ), Grades - 1 );
+        else if ( a == "--stage" ) launch.m_stage = std::atoi( next() );
+        else if ( a == "--giant" ) launch.m_giant = std::min( std::max( std::atoi( next() ), 0 ), Giants - 1 );
+        else if ( a == "--touch" ) launch.m_touch = true;
+        else if ( a == "--inset" ) launch.m_inset = std::atoi( next() );
         else if ( a == "--demo" ) launch.m_demo = true;
         else if ( a == "--count" ) std::sscanf( next(), "%d,%d", &launch.m_count, &launch.m_count2 );
         else if ( a == "--skip" ) launch.m_skip = float( std::atof( next() ) );
@@ -124,6 +149,8 @@ int main( int argc, char **argv )
         }
     }
     if ( tune ) return printTune( launch.m_level, seeds );
+    if ( marchTune ) return tuneMarch( std::max( 1, launch.m_players ), launch.m_grade, seeds );
+    if ( marchPar ) return printMarch( std::max( 1, launch.m_players ), seeds );
     if ( par ) return printPar( launch.m_level, seeds );
     if ( sim ) return runChecks( suite, launch.m_settingsDir );
 
@@ -139,7 +166,7 @@ int main( int argc, char **argv )
     SettingsS         settings;
     const std::string file = settingsFolder( launch.m_settingsDir ) + "/settings.ini";
     const bool played = settings.load( file );
-    if ( !played && onSteamDeck() ) settings.m_auto = 1;   // the automatic level starts in the middle there
+    if ( !played && ( onSteamDeck() || onAndroid() ) ) settings.m_auto = onAndroid() ? 0 : 1;   // the automatic level starts lower there
     if ( settings.m_fullscreen < 0 ) settings.m_fullscreen = onSteamDeck() ? 1 : 0;
     if ( launch.m_fullscreen >= 0 ) settings.m_fullscreen = launch.m_fullscreen;
     if ( launch.m_language >= 0 ) settings.m_language = launch.m_language;
@@ -147,22 +174,26 @@ int main( int argc, char **argv )
     if ( ( launch.m_hidden || launch.m_driven ) && settings.m_graphics > 2 ) settings.m_graphics = 2;   // test runs compare
 
     SetTraceLogLevel( LOG_WARNING );
-    SetConfigFlags( FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | ( launch.m_hidden || launch.m_driven ? FLAG_WINDOW_HIDDEN | FLAG_WINDOW_UNFOCUSED : FLAG_VSYNC_HINT ) );
-    InitWindow( launch.m_width > 0 ? launch.m_width : 1280, launch.m_height > 0 ? launch.m_height : 720, "Headcount" );
+    SetConfigFlags( FLAG_WINDOW_RESIZABLE | ( onAndroid() ? 0 : FLAG_MSAA_4X_HINT ) | ( launch.m_hidden || launch.m_driven ? FLAG_WINDOW_HIDDEN | FLAG_WINDOW_UNFOCUSED : FLAG_VSYNC_HINT ) );
+    if ( onAndroid() ) InitWindow( 0, 0, "Headcount" );   // the whole screen
+    else InitWindow( launch.m_width > 0 ? launch.m_width : 1280, launch.m_height > 0 ? launch.m_height : 720, "Headcount" );
     if ( !IsWindowReady() )
     {
         std::fprintf( stderr, "no window: OpenGL 3.3 is needed\n" );
         return 3;
     }
     SetExitKey( KEY_NULL );
-    int                  bytes = 0;
-    const unsigned char *png = embeddedAsset( "icon128.png", &bytes );
-    const Image          icon = LoadImageFromMemory( ".png", png, bytes );
-    SetWindowIcon( icon );
-    UnloadImage( icon );
-    SetWindowMinSize( 640, 400 );
+    if ( !onAndroid() )
+    {
+        int                  bytes = 0;
+        const unsigned char *png = embeddedAsset( "icon128.png", &bytes );
+        const Image          icon = LoadImageFromMemory( ".png", png, bytes );
+        SetWindowIcon( icon );
+        UnloadImage( icon );
+        SetWindowMinSize( 640, 400 );
+    }
     if ( launch.m_driven ) SetTargetFPS( 60 );
-    else if ( !launch.m_hidden )
+    else if ( !launch.m_hidden && !onAndroid() )
     {
         // As large as fits comfortably, 16:9.
         if ( launch.m_width == 0 && !settings.m_fullscreen )

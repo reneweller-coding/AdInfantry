@@ -5,7 +5,7 @@
  */
 #pragma once
 
-#include "World.h"
+#include "March.h"
 
 namespace headcount
 {
@@ -34,6 +34,9 @@ public:
 
     /// @return which of the offered cards it takes
     int pick( const World &world );
+
+    /// @return which way it takes in a march, an index into routesOf()
+    int route( const MarchS &march );
 
 private:
     enum class PlanE : uint8_t { FIGHT, LEFT, RIGHT };

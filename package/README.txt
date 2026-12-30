@@ -7,6 +7,8 @@ STARTING
   Windows:     unpack the whole folder, then start Headcount.exe.
   Linux:       unpack the whole folder, then start ./Headcount.
   Steam Deck:  unpack in desktop mode and add Headcount as a non-Steam game.
+  Android:     copy Headcount-@VERSION@-android.apk to the phone and tap it there. Android asks whether the app you
+               open the file with may install something. Android 8 or newer.
 
   Keep the folder "assets" (the music) beside the program. Nothing is installed.
   The program is not signed, so Windows may ask at the first start.
@@ -29,14 +31,25 @@ HOW TO PLAY
   Shields       stop bullets, but not bombs, barrels, flames or sharpshooters
   Barrels       shoot them in the thick of the crowd; the powder tears big holes
   Runners       in yellow shirts dash down the side channels; a warning sign flashes at their side
-  Giants        throw rocks; the red circle shows where one will land
+
+
+THE FOUR GIANTS
+
+  Stone giant   throws rocks; the red circle shows where one will land
+  Sand giant    dives, and nothing hits him then; the moving mound shows where he will come up
+  Ice giant     freezes the gates of one side; shoot the ice off before you go through
+  Fire giant    lays a burning trail along the lane; the reds burn in it as well
 
 
 MODES
 
   Campaign      20 levels, three stars each: victory, few fallen, a task
+  The march     five stages with the same squad. Whoever falls is missing in the next; medics bring people back.
+                In between you choose one of three ways: each brings something, and nearly each has a catch.
+                The march is saved: you can stop after every stage and go on later
   Endless       wave after wave; after each you choose one of three cards
-  Daily run     another course every day with two special rules, the same for everybody
+  Daily run     another course every day with two special rules, the same for everybody. "Copy" puts your result on
+                the clipboard as a short text, to compare it with others
   Two players   key T (gamepad: X) on the level page. Two squads: one collects, the other holds the middle.
                 A beaten squad returns when the other one collects gates for it
 
@@ -58,6 +71,17 @@ CONTROLS
   Green            left / right arrow      Enter or up arrow        one gamepad: right stick and R1
   With two gamepads everybody has their own.
 
+  Phone and tablet
+  Move             drag a finger left or right anywhere on the screen; a short swipe is enough
+  Air strike       tap the bomb at the lower right
+  Pause            the button at the upper left or the back gesture
+  Two players      blue steers on the left half of the screen, green on the right; each has a bomb of their own
+
+
+ACHIEVEMENTS
+
+  24 achievements and statistics over all games, on the page "Achievements" of the main menu.
+
 
 GRAPHICS
 
@@ -68,3 +92,4 @@ SAVED GAME
 
   Windows:     %APPDATA%\Headcount
   Linux/Deck:  ~/.config/headcount
+  Android:     inside the app; uninstalling it deletes it

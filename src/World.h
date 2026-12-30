@@ -37,11 +37,14 @@ constexpr float SquadReach  = 8.4f;     ///< how far the squad's middle may go t
 constexpr float RockRadius  = 2.1f;     ///< of a giant's stone
 constexpr float RockFlight  = 1.6f;     ///< seconds from his hand to the ground
 constexpr float FlameReach  = 9.0f;     ///< metres of a flamethrower
+constexpr float FireHalf    = 1.05f;    ///< half the width of a burning trail
+constexpr float FireFrom    = -9.0f;    ///< it lies from here ...
+constexpr float FireTo      = 8.0f;     ///< ... to here
+constexpr float FireTime    = 5.0f;     ///< seconds it burns
 constexpr int   MaxFigures  = 132;      ///< more soldiers than this merge into higher ranks
 constexpr int   MaxEnemies  = 48000;    ///< alive at once
 constexpr int   MaxPlayers  = 2;
 constexpr int   Ranks       = 4;        ///< soldier 1, sergeant 10, trooper 100, colossus 1000
-constexpr int   Trades      = 3;        ///< the specialists: sharpshooter, flamethrower, medic
 constexpr int   MaxTrade    = 4;        ///< of one trade in a squad
 
 /// What one figure of a rank counts.
@@ -123,14 +126,33 @@ struct BossS
     int      m_hp = 1, m_maxHp = 1;
     float    m_radius = 1.9f;
     uint16_t m_wave = 0;
+    GiantE   m_kind = GiantE::STONE;
+    float    m_dive = 0.0f;       ///< the sand giant: seconds left under the ground
+    float    m_diveWait = 1.5f;   ///< seconds until he dives again
+    float    m_diveX = 0.0f;      ///< where he will come up
+    float    m_down = 0.0f;       ///< 0 stands on the ground .. 1 beneath it
+    int      m_throws = 0;        ///< how many so far
+
+    /// @return bullets, flames and blasts reach him
+    bool open() const { return m_hp > 0 && m_down < 0.5f; }
 };
 
-/// A giant's stone on its way.
+/// What a giant has thrown, on its way.
 struct RockS
 {
-    float m_x0 = 0.0f, m_s0 = 0.0f;   ///< his hand
-    float m_x = 0.0f, m_s = 0.0f;     ///< where it will land
-    float m_time = RockFlight;        ///< seconds until then
+    float  m_x0 = 0.0f, m_s0 = 0.0f;   ///< his hand
+    float  m_x = 0.0f, m_s = 0.0f;     ///< where it will land
+    float  m_time = RockFlight;        ///< seconds until then
+    GiantE m_by = GiantE::STONE;
+    bool   m_frost = false;            ///< the ice giant's breath for a channel's gates: hurts nobody
+};
+
+/// The fire giant's trail along the lane: burns whoever stands in it, his own people too.
+struct FireS
+{
+    float m_x = 0.0f;
+    float m_time = FireTime;   ///< seconds left
+    float m_tick = 0.0f;
 };
 
 struct BulletS
@@ -151,6 +173,7 @@ struct GateS
     int    m_hp = 0, m_maxHp = 0;    ///< a barrier's; 0: a gate
     float  m_hits = 0.0f;            ///< a charge gate's hits so far
     float  m_shake = 0.0f;
+    float  m_ice = 0.0f, m_iceMax = 0.0f;   ///< hits until a frozen gate is free again
     int8_t m_half = 0;               ///< 0 a whole gate, 1 a pair's outer one, 2 its inner one (the next in the list)
     bool   m_done = false;           ///< taken or gone by
 };
@@ -218,9 +241,15 @@ enum class EventE : uint8_t
     STRIKE_READY,
     BOSS_HIT,
     BOSS_STOMP,
-    BOSS_DEAD,
+    BOSS_DEAD,       ///< m_value the giant
     BOSS_THROW,      ///< a stone leaves his hand
-    ROCK,            ///< it lands
+    ROCK,            ///< it lands, m_value the giant
+    BOSS_DIVE,       ///< the sand giant goes under
+    BOSS_RISE,       ///< and comes up again
+    FREEZE,          ///< gates freeze, m_x their channel
+    THAW,            ///< one is shot free
+    ICED,            ///< a frozen one was run into: nothing gained
+    FIRE,            ///< a trail begins to burn
     SHIELD_HIT,
     SHIELD_BREAK,
     BARREL,          ///< a barrel goes off, m_value how many it felled
@@ -270,6 +299,10 @@ struct TallyS
     int   m_rocks = 0;         ///< stones that hit
     int   m_saved = 0;         ///< brought back by medics
     float m_giant = 0.0f;      ///< the longest a giant stood in range, seconds
+    int   m_gates = 0;         ///< taken
+    int   m_thawed = 0;        ///< gates shot free of the ice
+    int   m_burnt = 0;         ///< enemies who fell in the fire giant's own trail
+    int   m_giants[Giants] = {};   ///< beaten
 };
 
 enum class StateE : uint8_t { RUNNING, WON, LOST };
@@ -319,6 +352,7 @@ public:
     const std::vector<EnemyS>  &enemies() const { return m_enemies; }
     const std::vector<BossS>   &bosses() const { return m_bosses; }
     const std::vector<RockS>   &rocks() const { return m_rocks; }
+    const std::vector<FireS>   &fires() const { return m_fires; }
     const std::vector<BulletS> &bullets() const { return m_bullets; }
     const std::vector<GateS>   &left() const { return m_left; }
     const std::vector<GateS>   &right() const { return m_right; }
@@ -353,6 +387,8 @@ public:
      * @param[in] p the player
      */
     void setCount( int count, int p = 0 );
+    /// @return what a squad takes along into the next stage of a march. @param[in] p the player
+    PackS pack( int p ) const;
     /// Adds a specialist. @param[in] t the trade @param[in] p the player @return false when there are enough
     bool hire( TradeE t, int p = 0 );
 
@@ -367,6 +403,10 @@ private:
     void  moveCrowd( float dt );
     void  moveBosses( float dt );
     void  moveRocks( float dt );
+    void  moveFires( float dt );
+    void  toss( BossS &b );
+    void  dive( BossS &b, const SquadS *q, float dt );
+    void  freeze( std::vector<GateS> &gates, float x );
     void  moveGates( float dt );
     void  moveDoors( float dt );
     void  moveBombs( float dt );
@@ -419,6 +459,7 @@ private:
     std::vector<EnemyS>  m_enemies;
     std::vector<BossS>   m_bosses;
     std::vector<RockS>   m_rocks;
+    std::vector<FireS>   m_fires;
     std::vector<BulletS> m_bullets;
     std::vector<GateS>   m_left, m_right;
     std::vector<BombS>   m_bombs;
@@ -442,7 +483,6 @@ private:
         int m_every = 0, m_count = 0, m_left = 0;
     };
     TurnS  m_bruteTurn, m_barrelTurn, m_runnerTurn;
-    int    m_runnerSide = -1;
     int    m_tier = 0;               ///< of this segment
     float  m_elite = 0.0f;           ///< share of the next tier in it
     float  m_extra = 1.0f;           ///< factor beyond the highest tier

@@ -30,6 +30,9 @@ constexpr float BreakOut          = 76.0f;   ///< from here on the runners leave
 constexpr float RunnerSpeed       = 6.6f;    ///< metres per second at least
 constexpr int   RunnerGroup       = 8;
 constexpr float ThrowFrom         = 64.0f, ThrowTo = 11.0f;   ///< where a giant throws stones
+constexpr float DiveFrom          = 56.0f, DiveTo = 21.0f;    ///< where the sand giant goes under
+constexpr float DiveTime          = 2.6f;
+constexpr float FrostFrom         = 3.5f, FrostTo = 17.0f;    ///< the gates here freeze
 constexpr float PowderRadius      = 2.7f;
 constexpr float ReturnAfter       = 6.0f;    ///< seconds until a beaten squad may return
 
@@ -132,7 +135,7 @@ void World::start( const LevelS &level, const UpgradesS &upgrades, unsigned seed
     m_state = StateE::RUNNING;
     m_time = 0.0f;
     m_rapid = 0.0f;
-    m_strike = 0.35f;
+    m_strike = level.m_charge;
     m_kills = m_total = 0;
     m_hurry = 1.0f;
     m_front = level.m_distance;
@@ -142,6 +145,7 @@ void World::start( const LevelS &level, const UpgradesS &upgrades, unsigned seed
     m_enemies.reserve( MaxEnemies );
     m_bosses.clear();
     m_rocks.clear();
+    m_fires.clear();
     m_bullets.clear();
     m_left.clear();
     m_right.clear();
@@ -162,7 +166,10 @@ void World::start( const LevelS &level, const UpgradesS &upgrades, unsigned seed
     for ( size_t p = 0; p < m_squads.size(); p++ )
     {
         if ( m_squads.size() > 1 ) m_squads[p].m_x = p ? 2.6f : -2.6f;
-        setCount( int( std::lround( level.m_start * ( 1.0f + 0.5f * upgrades.m_start ) ) ) + 2 * upgrades.m_start, int( p ) );
+        const PackS &pack = level.m_pack[p];
+        if ( pack.m_soldiers <= 0 ) setCount( int( std::lround( level.m_start * ( 1.0f + 0.5f * upgrades.m_start ) ) ) + 2 * upgrades.m_start, int( p ) );
+        else setCount( pack.m_soldiers, int( p ) );
+        for ( int t = 0; t < Trades; t++ ) for ( int i = 0; i < pack.m_trade[t]; i++ ) hire( TradeE( t ), int( p ) );
     }
     m_events.clear();
 
@@ -194,6 +201,15 @@ void World::start( const LevelS &level, const UpgradesS &upgrades, unsigned seed
     m_rightEnd = BarrierAt - 6.0f;
     feedRight();
     buildGrid();
+}
+
+PackS World::pack( int p ) const
+{
+    PackS         out;
+    const SquadS &q = m_squads[size_t( p )];
+    out.m_soldiers = q.m_count;
+    for ( int t = 0; t < Trades; t++ ) out.m_trade[t] = q.trade( TradeE( t ) );
+    return out;
 }
 
 int World::count() const
@@ -308,7 +324,7 @@ void World::tick( float dt, const InputS *input )
     if ( m_state == StateE::RUNNING )
     {
         const float before = m_strike;
-        m_strike = std::min( 1.0f, m_strike + dt / 30.0f * ( 1.0f + 0.25f * m_upgrades.m_strike ) * ( 1.0f + 0.3f * float( card( CardE::RADIO ) ) ) );
+        m_strike = std::min( 1.0f, m_strike + dt / 30.0f * ( 1.0f + 0.25f * m_upgrades.m_strike ) * ( 1.0f + 0.3f * float( card( CardE::RADIO ) ) ) * m_level.m_radio );
         if ( before < 1.0f && m_strike >= 1.0f ) emit( EventE::STRIKE_READY, m_squads[0].m_x, 0.0f );
         bool call = false;
         for ( size_t p = 0; p < m_squads.size(); p++ ) call = call || ( input[p].m_strike && m_squads[p].m_count > 0 );
@@ -353,6 +369,7 @@ void World::tick( float dt, const InputS *input )
     moveCrowd( dt );
     moveBosses( dt );
     moveRocks( dt );
+    moveFires( dt );
     if ( m_state == StateE::RUNNING ) moveGates( dt );
 
     // Who fell leaves the lists; after a defeat the crowd runs past the camera and is gone.
@@ -675,7 +692,7 @@ void World::snipe( FigureS &f, const SquadS &q )
     }
     for ( const BossS &b : m_bosses )
     {
-        if ( b.m_hp <= 0 || b.m_s > 85.0f || !open( b.m_x, b.m_s ) ) continue;
+        if ( !b.open() || b.m_s > 85.0f || !open( b.m_x, b.m_s ) ) continue;
         best = 1e9f;
         tx = b.m_x;
         ts = b.m_s;
@@ -715,7 +732,7 @@ void World::snipe( FigureS &f, const SquadS &q )
     for ( BossS &b : m_bosses )
     {
         const float dx = b.m_x - sx, ds = b.m_s - ss;
-        if ( b.m_hp > 0 && dx * ux + ds * us > 0.0f && std::fabs( dx * us - ds * ux ) < b.m_radius ) damageBoss( b, 6 * per );
+        if ( b.open() && dx * ux + ds * us > 0.0f && std::fabs( dx * us - ds * ux ) < b.m_radius ) damageBoss( b, 6 * per );
     }
     EventS &shot = emit( EventE::SNIPE, sx, ss );
     shot.m_x2 = sx + ux * end;
@@ -743,7 +760,7 @@ void World::burn( FigureS &f, const SquadS &q )
     for ( const BossS &b : m_bosses )
     {
         const float dx = b.m_x - f.m_x, ds = b.m_s - f.m_s, d = std::max( 0.1f, std::sqrt( dx * dx + ds * ds ) - b.m_radius );
-        if ( b.m_hp <= 0 || d * d >= best || ds < 0.0f ) continue;
+        if ( !b.open() || d * d >= best || ds < 0.0f ) continue;
         best = d * d;
         tx = dx;
         ts = ds;
@@ -764,7 +781,7 @@ void World::burn( FigureS &f, const SquadS &q )
     } );
     for ( BossS &b : m_bosses )
     {
-        if ( b.m_hp > 0 && within( b.m_x, b.m_s, b.m_radius ) ) damageBoss( b, std::max( 1, int( 12.0f * heat ) ) );
+        if ( b.open() && within( b.m_x, b.m_s, b.m_radius ) ) damageBoss( b, std::max( 1, int( 12.0f * heat ) ) );
     }
     emit( EventE::FLAME, f.m_x, f.m_s + 0.6f ).m_x2 = ux;
 }
@@ -872,7 +889,8 @@ bool World::damageBoss( BossS &b, int amount )
     }
     m_kills++;
     m_alive[b.m_wave]--;
-    emit( EventE::BOSS_DEAD, b.m_x, b.m_s );
+    m_tally.m_giants[int( b.m_kind )]++;
+    emit( EventE::BOSS_DEAD, b.m_x, b.m_s, int( b.m_kind ) );
     return true;
 }
 
@@ -957,15 +975,26 @@ void World::moveBullets( float dt )
                 b.m_damage = 0;
                 break;
             }
-            // A charge gate counts the hits.
-            if ( b.m_x < -ChannelX + ChannelHalf + 0.6f )
+            // A charge gate counts the hits, a frozen one loses its ice.
+            const float out = std::fabs( b.m_x );
+            if ( out > ChannelX - ChannelHalf - 0.6f )
             {
-                for ( GateS &g : m_left )
+                for ( GateS &g : b.m_x < 0.0f ? m_left : m_right )
                 {
-                    if ( g.m_kind != GateE::CHARGE || g.m_done || s0 > g.m_s || b.m_s < g.m_s ) continue;
-                    if ( g.m_half && ( b.m_x < -PairSplit ? 1 : 2 ) != g.m_half ) continue;
-                    g.m_hits += float( b.m_damage );
+                    if ( g.m_s > b.m_s ) break;
+                    if ( g.m_done || g.m_maxHp > 0 || s0 > g.m_s || ( g.m_kind != GateE::CHARGE && g.m_ice <= 0.0f ) ) continue;
+                    if ( g.m_half && ( out > PairSplit ? 1 : 2 ) != g.m_half ) continue;
                     g.m_shake = 1.0f;
+                    if ( g.m_ice > 0.0f )
+                    {
+                        g.m_ice -= float( b.m_damage );
+                        if ( g.m_ice <= 0.0f )
+                        {
+                            m_tally.m_thawed++;
+                            emit( EventE::THAW, b.m_x, g.m_s );
+                        }
+                    }
+                    else g.m_hits += float( b.m_damage );
                     emit( EventE::HIT, b.m_x, g.m_s, 0 );
                     b.m_damage = 0;
                     break;
@@ -975,7 +1004,7 @@ void World::moveBullets( float dt )
             for ( BossS &o : m_bosses )
             {
                 const float dx = o.m_x - b.m_x, ds = o.m_s - b.m_s;
-                if ( o.m_hp <= 0 || dx * dx + ds * ds > o.m_radius * o.m_radius ) continue;
+                if ( !o.open() || dx * dx + ds * ds > o.m_radius * o.m_radius ) continue;
                 damageBoss( o, b.m_damage );
                 if ( b.m_rank >= 2 ) emit( EventE::EXPLOSION, b.m_x, b.m_s, 0, 0.7f * BlastRadius[b.m_rank] );
                 b.m_damage = 0;
@@ -1053,7 +1082,7 @@ void World::movePowder( float dt )
         for ( BossS &o : m_bosses )
         {
             const float dx = o.m_x - p.m_x, ds = o.m_s - p.m_s, reach = o.m_radius + radius;
-            if ( o.m_hp > 0 && dx * dx + ds * ds < reach * reach ) damageBoss( o, 80 * hp );
+            if ( o.open() && dx * dx + ds * ds < reach * reach ) damageBoss( o, 80 * hp );
         }
         for ( SquadS &q : m_squads )
         {
@@ -1124,6 +1153,7 @@ void World::beginSegment()
         b.m_s = SpawnEdge + m_nextRow + 5.0f;
         b.m_x = lot( -1.5f, 1.5f );
         b.m_wave = uint16_t( m_segment );
+        b.m_kind = GiantE( g.m_giant >= 0 ? g.m_giant : int( m_level.m_theme ) );
         m_alive[m_segment]++;
         m_bosses.push_back( b );
     }
@@ -1190,7 +1220,10 @@ void World::feedColumn( float metres )
             if ( m_segmentLeft == 0 ) m_segment++;   // the last one is through
             if ( m_level.m_endless && m_segment >= m_level.m_column.size() )
             {
-                m_level.m_column.push_back( endlessSegment( int( m_segment ), m_level.m_mods ) );
+                // The daily run meets the giant of its world, the endless one all of them in turn.
+                SegmentS next = endlessSegment( int( m_segment ), m_level.m_mods );
+                if ( !m_level.m_day ) next.m_giant = int( m_segment / 5 ) % Giants;
+                m_level.m_column.push_back( next );
             }
             if ( m_segment >= m_level.m_column.size() ) return;
             beginSegment();
@@ -1349,7 +1382,7 @@ void World::moveCrowd( float dt )
             const float dx = e.m_x - o.m_x, ds = e.m_s - o.m_s;
             const float reach = o.m_radius * 0.8f + ri;
             const float d2 = dx * dx + ds * ds;
-            if ( d2 >= reach * reach ) continue;
+            if ( d2 >= reach * reach || o.m_down > 0.5f ) continue;
             const float d = std::sqrt( d2 ) + 0.001f;
             pushX += dx / d * ( reach - d ) * 0.6f;
             pushS += ds / d * ( reach - d ) * 0.6f;
@@ -1428,24 +1461,13 @@ void World::moveBosses( float dt )
         {
             b.m_since = std::max( 0.0f, b.m_since ) + dt;
             m_tally.m_giant = std::max( m_tally.m_giant, b.m_since );
-            // A stone at the place where the squad is now: whoever runs is safe.
-            if ( b.m_s > ThrowTo ) b.m_throw -= dt;
-            if ( b.m_throw <= 0.0f )
-            {
-                b.m_throw = random( 3.8f, 5.0f );
-                const SquadS &aim = m_squads.size() > 1 && m_squads[1].m_count > 0 && ( m_squads[0].m_count <= 0 || random() < 0.5f ) ? m_squads[1] : m_squads[0];
-                RockS r;
-                r.m_x0 = b.m_x - 1.9f;
-                r.m_s0 = b.m_s - 1.0f;
-                r.m_x = clamp( aim.m_x + random( -0.5f, 0.5f ), -WallX + 1.2f, WallX - 1.2f );
-                r.m_s = -0.3f * std::min( aim.m_depth, 6.0f );
-                m_rocks.push_back( r );
-                emit( EventE::BOSS_THROW, r.m_x0, r.m_s0 );
-            }
+            if ( b.m_s > ThrowTo && b.m_down <= 0.0f ) b.m_throw -= dt;
+            if ( b.m_throw <= 0.0f ) toss( b );
         }
+        if ( b.m_kind == GiantE::SAND ) dive( b, q, dt );
         const float ax = clamp( b.m_x, qx - qw, qx + qw ), as = clamp( b.m_s, -qd, 0.3f );
         const float dx = ax - b.m_x, ds = as - b.m_s, d = std::sqrt( dx * dx + ds * ds );
-        if ( q && d < b.m_radius + 0.7f )
+        if ( q && d < b.m_radius + 0.7f && b.m_down <= 0.0f )
         {
             b.m_stompCool -= dt;
             if ( b.m_stompCool <= 0.0f )
@@ -1464,7 +1486,8 @@ void World::moveBosses( float dt )
             dirX = dx / d;
             dirS = ds / d;
         }
-        const float go = b.m_s < GridEdge ? 0.9f * v : v;
+        const float go = ( b.m_s < GridEdge ? 0.9f * v : v ) * ( 1.0f + 0.8f * b.m_down );
+        if ( b.m_down > 0.0f ) b.m_x += clamp( b.m_diveX - b.m_x, -3.4f * dt, 3.4f * dt );
         b.m_x += dirX * go * dt;
         b.m_s += dirS * go * dt;
         if ( m_doors.m_present && b.m_s > DoorAt && b.m_s < DoorAt + 14.0f ) b.m_x += ( 0.0f - b.m_x ) * dt;
@@ -1473,13 +1496,121 @@ void World::moveBosses( float dt )
     }
 }
 
+void World::toss( BossS &b )
+{
+    // At the place where the squad is now: whoever runs is safe.
+    b.m_throw = random( 3.8f, 5.0f ) * ( b.m_kind == GiantE::SAND ? 1.3f : 1.0f );
+    b.m_throws++;
+    const SquadS &aim = m_squads.size() > 1 && m_squads[1].m_count > 0 && ( m_squads[0].m_count <= 0 || random() < 0.5f ) ? m_squads[1] : m_squads[0];
+    RockS r;
+    r.m_by = b.m_kind;
+    r.m_x0 = b.m_x - 1.9f;
+    r.m_s0 = b.m_s - 1.0f;
+    r.m_x = clamp( aim.m_x + random( -0.5f, 0.5f ), -WallX + 1.2f, WallX - 1.2f );
+    r.m_s = -0.3f * std::min( aim.m_depth, 6.0f );
+    if ( b.m_kind == GiantE::ICE && b.m_throws % 2 == 1 )
+    {
+        // Every other throw is for the gates: the yellow ones when they are on their way, else the blue ones.
+        const bool yellow = !m_right.empty() && m_right.front().m_maxHp == 0 && m_right.front().m_s < FrostTo;
+        r.m_frost = true;
+        r.m_x = yellow ? ChannelX : -ChannelX;
+        r.m_s = 0.5f * ( FrostFrom + FrostTo );
+    }
+    m_rocks.push_back( r );
+    emit( EventE::BOSS_THROW, r.m_x0, r.m_s0, int( b.m_kind ) );
+}
+
+void World::dive( BossS &b, const SquadS *q, float dt )
+{
+    if ( b.m_dive > 0.0f )
+    {
+        b.m_dive -= dt;
+        if ( b.m_dive <= 0.0f || b.m_s < 13.0f )
+        {
+            b.m_dive = 0.0f;
+            emit( EventE::BOSS_RISE, b.m_x, b.m_s );
+        }
+    }
+    else if ( q && b.m_s < DiveFrom && b.m_s > DiveTo && b.m_throw > 1.2f )
+    {
+        b.m_diveWait -= dt;
+        if ( b.m_diveWait <= 0.0f )
+        {
+            // Up again on the other side of the lane.
+            b.m_diveWait = random( 5.0f, 6.5f );
+            b.m_dive = DiveTime;
+            b.m_diveX = ( b.m_x > 0.0f ? -1.0f : 1.0f ) * random( 1.6f, LaneHalf - b.m_radius );
+            emit( EventE::BOSS_DIVE, b.m_x, b.m_s );
+        }
+    }
+    b.m_down += clamp( ( b.m_dive > 0.0f ? 1.0f : 0.0f ) - b.m_down, -2.4f * dt, 2.4f * dt );
+}
+
+void World::freeze( std::vector<GateS> &gates, float x )
+{
+    // About a third of a second of everybody's fire frees a gate.
+    int fire = 0;
+    for ( size_t p = 0; p < m_squads.size(); p++ ) fire += int( damagePerSecond( int( p ) ) );
+    for ( GateS &g : gates )
+    {
+        if ( g.m_maxHp > 0 && g.m_hp > 0 ) break;   // what waits behind a barrier stays as it is
+        if ( g.m_done || g.m_maxHp > 0 || g.m_s < FrostFrom || g.m_s > FrostTo ) continue;
+        g.m_ice = g.m_iceMax = std::max( 6.0f, 0.3f * float( fire ) );
+    }
+    emit( EventE::FREEZE, x, 0.5f * ( FrostFrom + FrostTo ) );
+}
+
+void World::moveFires( float dt )
+{
+    for ( FireS &f : m_fires )
+    {
+        f.m_time -= dt;
+        f.m_tick -= dt;
+        if ( f.m_tick > 0.0f ) continue;
+        f.m_tick += 0.25f;
+        for ( SquadS &q : m_squads )
+        {
+            // Some of those in the flames fall, four times a second.
+            int under = 0;
+            for ( const FigureS &g : q.m_figures ) if ( std::fabs( g.m_x - f.m_x ) < FireHalf + 0.1f && g.m_s > FireFrom ) under += RankValue[g.m_rank];
+            if ( under > 0 && q.m_count > 0 ) lose( q, std::max( 1, under * 5 / 100 ), f.m_x, -0.3f * q.m_depth );
+        }
+        const int c0 = columnOf( f.m_x - FireHalf ), c1 = columnOf( f.m_x + FireHalf ), r0 = rowOf( FireFrom ), r1 = rowOf( FireTo );
+        for ( int r = r0; r <= r1; r++ )
+        {
+            for ( int i = m_cellStart[size_t( r * Columns + c0 )]; i < m_cellStart[size_t( r * Columns + c1 + 1 )]; i++ )
+            {
+                const size_t at = size_t( m_order[size_t( i )] );
+                if ( at >= m_enemies.size() ) continue;
+                EnemyS &e = m_enemies[at];
+                if ( e.m_hp <= 0 || std::fabs( e.m_x - f.m_x ) > FireHalf || e.m_s > FireTo || e.m_s < FireFrom ) continue;
+                if ( damage( e, std::max( 1, TierHp[e.m_tier] / 3 ), true ) ) m_tally.m_burnt++;
+            }
+        }
+    }
+    std::erase_if( m_fires, []( const FireS &f ) { return f.m_time <= 0.0f; } );
+}
+
 void World::moveRocks( float dt )
 {
     for ( RockS &r : m_rocks )
     {
         r.m_time -= dt;
         if ( r.m_time > 0.0f ) continue;
-        emit( EventE::ROCK, r.m_x, r.m_s, 0, RockRadius );
+        if ( r.m_frost )
+        {
+            freeze( r.m_x < 0.0f ? m_left : m_right, r.m_x );
+            continue;
+        }
+        if ( r.m_by == GiantE::FIRE )
+        {
+            FireS f;
+            f.m_x = r.m_x;
+            m_fires.push_back( f );
+            emit( EventE::FIRE, r.m_x, 0.0f );
+            continue;
+        }
+        emit( EventE::ROCK, r.m_x, r.m_s, int( r.m_by ), RockRadius );
         for ( SquadS &q : m_squads )
         {
             // A third of those under the stone fall.
@@ -1600,6 +1731,7 @@ void World::feedRight()
 void World::takeGate( GateS &g, float x, SquadS &q )
 {
     g.m_done = true;
+    m_tally.m_gates++;
     const int before = count();
     bool      plain = true;   // the change is what the head count gained
     auto      raise = [&]( int percent )
@@ -1657,16 +1789,36 @@ void World::moveGates( float dt )
             const float out = side * q.m_x;
             if ( q.m_count <= 0 || out < ChannelX - ( g.m_half ? 2.75f : TakeReach ) ) continue;
             if ( g.m_half && ( out > PairSplit ? 1 : 2 ) != g.m_half ) continue;
-            takeGate( g, side * ( g.m_half == 0 ? ChannelX : g.m_half == 1 ? PairOuterX : PairInnerX ), q );
+            if ( g.m_ice > 0.0f )
+            {
+                // Frozen: the ice breaks, and that was it.
+                g.m_done = true;
+                emit( EventE::ICED, side * ( g.m_half == 0 ? ChannelX : g.m_half == 1 ? PairOuterX : PairInnerX ), 0.3f );
+            }
+            else takeGate( g, side * ( g.m_half == 0 ? ChannelX : g.m_half == 1 ? PairOuterX : PairInnerX ), q );
             if ( g.m_half == 1 ) all[i + 1].m_done = true;
             if ( g.m_half == 2 ) all[i - 1].m_done = true;
             return;
         }
     };
+    // Flamethrowers thaw what comes near them.
+    auto thaw = [&]( GateS &g, float side )
+    {
+        if ( g.m_ice <= 0.0f || g.m_done || g.m_s > FlameReach ) return;
+        for ( const SquadS &q : m_squads )
+        {
+            const int n = q.m_count > 0 && side * q.m_x > ChannelX - TakeReach ? q.trade( TradeE::FLAMER ) : 0;
+            if ( n > 0 ) g.m_ice -= dt * 1.5f * float( n ) * g.m_iceMax;
+        }
+        if ( g.m_ice > 0.0f ) return;
+        m_tally.m_thawed++;
+        emit( EventE::THAW, side * ChannelX, g.m_s );
+    };
     for ( GateS &g : m_left )
     {
         g.m_s -= LeftFlow * dt;
         g.m_shake = std::max( 0.0f, g.m_shake - 8.0f * dt );
+        thaw( g, -1.0f );
     }
     for ( size_t i = 0; i < m_left.size() && m_left[i].m_s < 0.3f; i++ ) pass( m_left, i, -1.0f );
     feedLeft();
@@ -1686,6 +1838,7 @@ void World::moveGates( float dt )
             flow = std::min( flow, std::max( 0.0f, g.m_s - BarrierAt ) );
         }
         g.m_s -= flow;
+        if ( !held ) thaw( g, 1.0f );
     }
     for ( size_t i = 0; i < before && m_right[i].m_s < 0.3f; i++ ) pass( m_right, i, 1.0f );
     m_rightEnd -= flow;

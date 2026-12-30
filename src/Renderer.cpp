@@ -11,7 +11,13 @@
 #include <raymath.h>
 #include <rlgl.h>
 
+#if defined( HEADCOUNT_GLES )
+#include <EGL/egl.h>
+#include <GLES3/gl3.h>
+#define GL_TIME_ELAPSED 0x88BF   // GL_EXT_disjoint_timer_query
+#else
 #include "external/glad.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -34,6 +40,10 @@ struct Renderer::ThemeS
 
 namespace
 {
+
+/// The giants' shoulders and helmets, and the earth one of them digs up.
+const Vector3 GiantTone[Giants] = { { 0.42f, 0.07f, 0.12f }, { 0.72f, 0.3f, 0.12f }, { 0.55f, 0.78f, 0.95f }, { 0.25f, 0.1f, 0.08f } };
+const Vector3 MoundTone{ 0.8f, 0.6f, 0.36f };
 
 const Vector3 TierColor[Tiers] = { { 0.86f, 0.12f, 0.09f }, { 0.98f, 0.46f, 0.06f }, { 0.2f, 0.16f, 0.26f }, { 1.0f, 0.78f, 0.2f }, { 0.45f, 1.0f, 0.92f } };
 /// Blue for the first player, green for the second.
@@ -102,6 +112,21 @@ unsigned uploadPicture( const PictureS &p )
     return t;
 }
 
+#if defined( HEADCOUNT_GLES )
+using QueryResultF = void ( * )( GLuint, GLenum, GLuint64 * );
+QueryResultF g_queryResult = nullptr;   ///< where the extension exists
+#endif
+
+/// The nanoseconds a finished timer query measured.
+void queryResult( unsigned query, GLuint64 *nanos )
+{
+#if defined( HEADCOUNT_GLES )
+    g_queryResult( query, GL_QUERY_RESULT, nanos );
+#else
+    glGetQueryObjectui64v( query, GL_QUERY_RESULT, nanos );
+#endif
+}
+
 } // namespace
 
 float groundAt( float x )
@@ -120,6 +145,11 @@ unsigned Renderer::program( const char *name, const char *vs, const char *fs )
     {
         const size_t at = source.find( "//LIGHT" );
         if ( at != std::string::npos ) source.replace( at, 7, LightGlsl );
+#if defined( HEADCOUNT_GLES )
+        // The same text as GLSL ES 3.00, which wants to be told how exact everything is.
+        const std::string desktop = "#version 330";
+        source.replace( source.find( desktop ), desktop.size(), "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler2DShadow;" );
+#endif
         const unsigned s = glCreateShader( type );
         const char    *text = source.c_str();
         glShaderSource( s, 1, &text, nullptr );
@@ -400,11 +430,17 @@ bool Renderer::init( const unsigned char *font, int fontSize )
         m_runner[d] = upload( runnerMesh( d ) );
         m_carrier[d] = upload( carrierMesh( d ) );
     }
-    m_boss = upload( bossMesh() );
-    m_rock = upload( rockMesh() );
+    for ( int g = 0; g < Giants; g++ )
+    {
+        m_giant[g] = upload( bossMesh( g ) );
+        m_rock[g] = upload( rockMesh( g ) );
+    }
+    m_mound = upload( moundMesh() );
     m_flag = upload( flagMesh() );
     m_gate = upload( gateMesh( 1.86f ) );
     m_halfGate = upload( gateMesh( 1.13f ) );
+    m_ice[0] = upload( iceMesh( 1.86f ) );
+    m_ice[1] = upload( iceMesh( 1.13f ) );
     m_barrier = upload( steelMesh( 4.2f, 2.1f ) );
     m_door = upload( steelMesh( 5.4f, 2.2f ) );
     m_banner = upload( bannerMesh() );
@@ -450,7 +486,17 @@ bool Renderer::init( const unsigned char *font, int fontSize )
     glBindVertexArray( 0 );
     glBindBuffer( GL_ARRAY_BUFFER, 0 );
     glGenFramebuffers( 1, &m_shadowFbo );
-    glGenQueries( 4, m_clocks );
+#if defined( HEADCOUNT_GLES )
+    int extensions = 0;
+    glGetIntegerv( GL_NUM_EXTENSIONS, &extensions );
+    for ( int i = 0; i < extensions; i++ )
+    {
+        if ( std::string( reinterpret_cast<const char *>( glGetStringi( GL_EXTENSIONS, GLuint( i ) ) ) ) == "GL_EXT_disjoint_timer_query" ) m_timed = true;
+    }
+    g_queryResult = reinterpret_cast<QueryResultF>( eglGetProcAddress( "glGetQueryObjectui64vEXT" ) );
+    m_timed = m_timed && g_queryResult;
+#endif
+    if ( m_timed ) glGenQueries( 4, m_clocks );
     return true;
 }
 
@@ -631,18 +677,41 @@ void Renderer::gather( const World &world, const Effects &effects, const ViewS &
     for ( const BossS &b : world.bosses() )
     {
         if ( b.m_s > SpawnEdge + 8.0f ) continue;
+        const int   kind = int( b.m_kind );
+        const float ground = groundAt( b.m_x );
+        if ( b.m_down > 0.05f )
+        {
+            // Earth heaps up where he digs.
+            InstanceS     h;
+            const Vector3 c = Vector3Scale( MoundTone, 0.94f + 0.06f * std::sin( 23.0f * view.m_time ) );
+            h.m_x = b.m_x + 0.06f * std::sin( 47.0f * view.m_time );
+            h.m_y = ground - 0.06f;
+            h.m_z = -b.m_s;
+            h.m_scale = ( 0.7f + 0.8f * b.m_down ) * ( 1.0f + 0.05f * std::sin( 19.0f * view.m_time ) );
+            h.m_yaw = 0.6f * b.m_x;
+            h.m_r = c.x;
+            h.m_g = c.y;
+            h.m_b = c.z;
+            m_lists[&m_mound].push_back( h );
+            if ( b.m_dive > 0.0f )
+            {
+                // The place where he will come up.
+                const float yellow[4] = { 1.0f, 0.78f, 0.2f, 0.7f + 0.3f * std::sin( 12.0f * view.m_time ) };
+                sprite( SPRITE_RING, { b.m_diveX, groundAt( b.m_diveX ) + 0.07f, -b.m_s }, 2.4f, 0.0f, yellow, 0.4f, true );
+            }
+        }
         InstanceS i;
         i.m_x = b.m_x;
-        i.m_y = groundAt( b.m_x );
+        i.m_y = ground - 6.2f * b.m_down;
         i.m_z = -b.m_s;
         i.m_scale = 4.7f;
-        i.m_yaw = PI;
+        i.m_yaw = PI + 3.0f * b.m_down;   // he drills himself in
         i.m_phase = b.m_phase;
-        i.m_walk = 0.8f;
+        i.m_walk = 0.8f * ( 1.0f - b.m_down );
         // Before a throw he holds the stone over his head.
-        const bool lifts = b.m_throw < 1.1f && b.m_s < 64.0f && b.m_s > 11.0f && world.state() == StateE::RUNNING;
+        const bool lifts = b.m_throw < 1.1f && b.m_s < 64.0f && b.m_s > 11.0f && b.m_down < 0.05f && world.state() == StateE::RUNNING;
         const float lift = lifts ? std::min( 1.0f, ( 1.1f - b.m_throw ) * 3.0f ) : 0.0f;
-        i.m_raise = std::max( b.m_stomp > 0.0f ? b.m_stomp : 0.25f, 1.1f * lift );
+        i.m_raise = std::max( b.m_stomp > 0.0f ? b.m_stomp : 0.25f, std::max( 1.1f * lift, b.m_down ) );
         if ( lifts )
         {
             InstanceS r;
@@ -651,17 +720,33 @@ void Renderer::gather( const World &world, const Effects &effects, const ViewS &
             r.m_z = -b.m_s + 1.1f;
             r.m_scale = 0.95f * lift;
             r.m_yaw = b.m_x;
-            m_lists[&m_rock].push_back( r );
+            m_lists[&m_rock[kind]].push_back( r );
+            if ( b.m_kind == GiantE::FIRE )
+            {
+                const float hot[4] = { 1.0f, 0.5f, 0.12f, 0.8f * lift };
+                sprite( SPRITE_GLOW, { r.m_x, r.m_y, r.m_z }, 2.2f * lift, 0.0f, hot, 1.0f, false );
+            }
         }
-        i.m_r = 0.42f;
-        i.m_g = 0.07f;
-        i.m_b = 0.12f;
+        const Vector3 tone = GiantTone[kind];
+        i.m_r = tone.x;
+        i.m_g = tone.y;
+        i.m_b = tone.z;
         i.m_flash = 0.14f * b.m_flash;
-        m_lists[&m_boss].push_back( i );
+        if ( b.m_down < 0.98f ) m_lists[&m_giant[kind]].push_back( i );
+        if ( b.m_kind == GiantE::FIRE )
+        {
+            // His hair burns.
+            for ( int k = 0; k < 9; k++ )
+            {
+                const float t = view.m_time * ( 1.1f + 0.4f * chance( k, 5 ) ) + chance( k, 6 ), life = t - std::floor( t );
+                const float hot[4] = { 1.0f, 0.62f - 0.4f * life, 0.1f, 0.6f * ( 1.0f - life ) };
+                sprite( SPRITE_GLOW, { b.m_x + 0.9f * ( chance( k, 7 ) - 0.5f ), i.m_y + 4.5f + 2.0f * life, -b.m_s + 0.2f }, 0.75f * ( 1.1f - 0.7f * life ), 0.0f, hot, 0.9f, false );
+            }
+        }
         if ( b.m_s < 130.0f )
         {
             const float   white[4] = { 1.0f, 0.93f, 0.86f, 1.0f };
-            const Vector3 at{ b.m_x, 6.7f, -b.m_s };
+            const Vector3 at{ b.m_x, 6.7f - 4.2f * b.m_down, -b.m_s };
             bar3d( at, 3.4f, 0.34f, float( b.m_hp ) / float( b.m_maxHp ) );
             text3d( shortNumber( int( b.m_hp ) ), { at.x, at.y + 0.95f, at.z }, 1.35f, white, m_right, m_up );
         }
@@ -678,16 +763,40 @@ void Renderer::gather( const World &world, const Effects &effects, const ViewS &
         i.m_scale = 1.15f;
         i.m_yaw = r.m_x0 * 3.0f;
         i.m_fall = 5.0f * t * RockFlight;
-        m_lists[&m_rock].push_back( i );
+        m_lists[&m_rock[int( r.m_by )]].push_back( i );
         const float   ground = groundAt( r.m_x ), pulse = 0.75f + 0.25f * std::sin( 26.0f * view.m_time );
         const float   dark[4] = { 0.0f, 0.0f, 0.0f, 0.25f + 0.5f * t };
         const float   red[4] = { 1.0f, 0.12f, 0.06f, 0.95f * pulse }, fill[4] = { 1.0f, 0.1f, 0.05f, 0.28f };
         const Vector3 spot{ r.m_x, ground + 0.05f, -r.m_s };
+        if ( r.m_by == GiantE::FIRE )
+        {
+            // The whole strip will burn, not a circle.
+            const float hot[4] = { 1.0f, 0.5f, 0.12f, 0.9f }, area[4] = { 1.0f, 0.12f, 0.03f, 0.2f + 0.22f * t * pulse };
+            sprite( SPRITE_GLOW, { i.m_x, i.m_y, i.m_z }, 2.6f, 0.0f, hot, 1.0f, false );
+            for ( int k = 1; k < 5; k++ )
+            {
+                const float back = std::max( 0.0f, t - 0.035f * float( k ) ), tail[4] = { 1.0f, 0.42f, 0.08f, 0.5f / float( k ) };
+                sprite( SPRITE_GLOW, { r.m_x0 + ( r.m_x - r.m_x0 ) * back, 5.0f * ( 1.0f - back ) + 0.8f * back + 22.0f * back * ( 1.0f - back ), -( r.m_s0 + ( r.m_s - r.m_s0 ) * back ) }, 1.9f - 0.25f * float( k ), 0.0f, tail, 1.0f, false );
+            }
+            strip( r.m_x, FireFrom, FireTo, FireHalf, area, 0.5f );
+            for ( int s : { -1, 1 } ) strip( r.m_x + FireHalf * float( s ), FireFrom, FireTo, 0.07f, red, 0.35f );
+            continue;
+        }
+        if ( r.m_frost )
+        {
+            const float ice[4] = { 0.45f, 0.85f, 1.0f, 0.95f * pulse }, haze[4] = { 0.5f, 0.85f, 1.0f, 0.35f };
+            sprite( SPRITE_GLOW, { i.m_x, i.m_y, i.m_z }, 2.2f, 0.0f, haze, 0.7f, false );
+            sprite( SPRITE_SHADE, { spot.x, ground + 0.06f, spot.z }, 2.6f, 0.0f, haze, 0.4f, true );
+            sprite( SPRITE_RING, { spot.x, ground + 0.07f, spot.z }, 2.6f * ( 1.9f - 0.9f * t ), 0.0f, ice, 0.35f, true );
+            sprite( SPRITE_RING, { spot.x, ground + 0.08f, spot.z }, 2.6f, 0.0f, ice, 0.35f, true );
+            continue;
+        }
         sprite( SPRITE_SHADE, spot, RockRadius * ( 0.35f + 0.75f * t ), 0.0f, dark, 0.0f, true );
         sprite( SPRITE_SHADE, { spot.x, ground + 0.06f, spot.z }, 1.1f * RockRadius, 0.0f, fill, 0.5f, true );
         sprite( SPRITE_RING, { spot.x, ground + 0.07f, spot.z }, 1.12f * RockRadius, 0.0f, red, 0.35f, true );
         sprite( SPRITE_RING, { spot.x, ground + 0.08f, spot.z }, 1.12f * RockRadius * ( 1.9f - 0.9f * t ), 0.0f, red, 0.35f, true );
     }
+    fire( world, view );
 
     gatherSquads( world, view );
 
@@ -705,7 +814,7 @@ void Renderer::gather( const World &world, const Effects &effects, const ViewS &
         const float sink = std::max( 0.0f, 1.0f - ( end - f.m_age ) / ( 0.3f * end ) );   // into the ground at last
         // Turned over backwards in the air, flat on the ground in the end.
         const float turn = std::min( f.m_age * std::fabs( f.m_spin ), 1.5f );
-        const Vector3 c = f.m_kind == 2 ? RankColor[f.m_tier][0] : f.m_kind == 3 ? Vector3{ 0.42f, 0.07f, 0.12f } : TierColor[f.m_tier];
+        const Vector3 c = f.m_kind == 2 ? RankColor[f.m_tier][0] : f.m_kind == 3 ? GiantTone[f.m_tier] : TierColor[f.m_tier];
         i.m_yaw = f.m_kind == 2 ? f.m_yaw : PI + f.m_yaw;
         i.m_fall = turn;
         i.m_scale = f.m_kind == 1 ? 2.05f : f.m_kind == 3 ? 4.7f : 0.98f;
@@ -714,7 +823,7 @@ void Renderer::gather( const World &world, const Effects &effects, const ViewS &
         i.m_g = c.y;
         i.m_b = c.z;
         i.m_flash = std::max( 0.0f, 0.7f - 7.0f * f.m_age );
-        const GpuMeshS *mesh = f.m_kind == 1 ? &m_brute[1] : f.m_kind == 2 ? &m_squad[0] : f.m_kind == 3 ? &m_boss : f.m_kind == 4 ? &m_runner[1] : f.m_s + m_eye.z < near ? &m_crowd[2] : &m_crowd[1];
+        const GpuMeshS *mesh = f.m_kind == 1 ? &m_brute[1] : f.m_kind == 2 ? &m_squad[0] : f.m_kind == 3 ? &m_giant[f.m_tier] : f.m_kind == 4 ? &m_runner[1] : f.m_s + m_eye.z < near ? &m_crowd[2] : &m_crowd[1];
         m_lists[mesh].push_back( i );
     }
 
@@ -919,6 +1028,20 @@ void Renderer::gate( const GateS &g, float side, const ViewS &view )
     i.m_b = c.z;
     i.m_scale = gone;
     i.m_flash = 0.35f * g.m_shake;
+    if ( g.m_ice > 0.0f )
+    {
+        // Frozen: pale, with splinters all around and what is left of the ice above.
+        i.m_r = 0.35f + 0.25f * c.x;
+        i.m_g = 0.5f + 0.25f * c.y;
+        i.m_b = 0.62f + 0.25f * c.z;
+        InstanceS     ice = i;
+        const float   left = g.m_ice / std::max( 1.0f, g.m_iceMax ), cold[4] = { 0.6f, 0.9f, 1.0f, 0.22f };
+        ice.m_scale = gone * ( 0.82f + 0.18f * left );
+        ice.m_flash = 0.3f * g.m_shake;
+        m_lists[&m_ice[g.m_half ? 1 : 0]].push_back( ice );
+        sprite( SPRITE_GLOW, { i.m_x, 0.8f, i.m_z + 0.5f }, g.m_half ? 1.6f : 2.6f, 0.0f, cold, 0.6f, false );
+        if ( g.m_s > 0.0f ) bar3d( { i.m_x, 2.15f, i.m_z }, g.m_half ? 1.5f : 2.4f, 0.17f, left, true );
+    }
     m_lists[g.m_half ? &m_halfGate : &m_gate].push_back( i );
     if ( trade < 0 )
     {
@@ -994,6 +1117,37 @@ void Renderer::sprite( int which, Vector3 at, float size, float angle, const flo
     for ( int i : { 0, 1, 2, 0, 2, 3 } ) m_sprites.push_back( q[i] );
 }
 
+void Renderer::strip( float x, float s0, float s1, float half, const float color[4], float glow )
+{
+    // Flat on the lane, evenly coloured: the middle of the soft disc is.
+    const float   u = float( SPRITE_SHADE % 4 ) / 4.0f + 0.125f, v = float( SPRITE_SHADE / 4 ) / 2.0f + 0.25f, y = groundAt( x ) + 0.06f;
+    SpriteVertexS q[4];
+    const float   su[4] = { -1, 1, 1, -1 }, at[4] = { s0, s0, s1, s1 };
+    for ( int i = 0; i < 4; i++ ) q[i] = { { x + half * su[i], y, -at[i] }, { u, v }, { color[0] * color[3], color[1] * color[3], color[2] * color[3], color[3] * ( 1.0f - glow ) } };
+    for ( int i : { 0, 1, 2, 0, 2, 3 } ) m_sprites.push_back( q[i] );
+}
+
+void Renderer::fire( const World &world, const ViewS &view )
+{
+    // Tongues along the trail; each one's way follows from its number and the time.
+    for ( const FireS &f : world.fires() )
+    {
+        const float in = std::min( 1.0f, 4.0f * ( FireTime - f.m_time ) ), out = std::min( 1.0f, 1.4f * f.m_time ), all = in * out;
+        const float black[4] = { 0.03f, 0.01f, 0.0f, 0.6f * all }, glow[4] = { 1.0f, 0.3f, 0.05f, 0.5f * all * ( 0.85f + 0.15f * std::sin( 21.0f * view.m_time ) ) };
+        strip( f.m_x, FireFrom, FireTo, FireHalf, black, 0.0f );
+        strip( f.m_x, FireFrom, FireTo, 0.85f * FireHalf, glow, 1.0f );
+        const int n = view.m_graphics == 0 ? 60 : 130;
+        for ( int i = n - 1; i >= 0; i-- )
+        {
+            const float   place = ( float( i ) + chance( i, 11 ) ) / float( n ), s = FireTo + ( FireFrom - FireTo ) * ( 1.0f - place );
+            const float   t = view.m_time * ( 1.5f + chance( i, 12 ) ) + chance( i, 13 ), life = t - std::floor( t ), size = ( 0.62f - 0.42f * life ) * ( 0.7f + 0.6f * chance( i, 14 ) ) * all;
+            const Vector3 p{ f.m_x + ( 1.8f * chance( i, 15 ) - 0.9f ) * FireHalf + 0.12f * std::sin( 9.0f * t ), groundAt( f.m_x ) + 0.15f + 1.35f * life, -s };
+            const float   hot[4] = { 1.0f, 0.72f - 0.5f * life, 0.14f * ( 1.0f - life ), 0.8f * ( 1.0f - life ) * all };
+            sprite( i % 3 ? SPRITE_SMOKE : SPRITE_GLOW, p, size, 6.0f * chance( i, 16 ) + t, hot, 0.92f, false );
+        }
+    }
+}
+
 void Renderer::streak( Vector3 a, Vector3 b, float width, const float color[4] )
 {
     const Vector3 along = Vector3Subtract( b, a );
@@ -1045,7 +1199,7 @@ void Renderer::text3d( const std::string &text, Vector3 at, float height, const 
     }
 }
 
-void Renderer::bar3d( Vector3 at, float width, float height, float share )
+void Renderer::bar3d( Vector3 at, float width, float height, float share, bool ice )
 {
     auto rect = [&]( float x0, float x1, float h, float r, float g, float b, float a )
     {
@@ -1061,7 +1215,7 @@ void Renderer::bar3d( Vector3 at, float width, float height, float share )
     };
     const float w = 0.5f * width, h = 0.5f * height;
     rect( -w - 0.08f, w + 0.08f, h + 0.08f, 0.05f, 0.05f, 0.08f, 0.85f );
-    rect( -w, -w + width * std::min( 1.0f, std::max( 0.0f, share ) ), h, 1.0f, 0.25f, 0.15f, 1.0f );
+    rect( -w, -w + width * std::min( 1.0f, std::max( 0.0f, share ) ), h, ice ? 0.35f : 1.0f, ice ? 0.85f : 0.25f, ice ? 1.0f : 0.15f, 1.0f );
 }
 
 void Renderer::drawInstances( const GpuMeshS &mesh, const std::vector<InstanceS> &all )
@@ -1136,16 +1290,16 @@ void Renderer::draw( const World &world, const Effects &effects, const ViewS &vi
 
     // How long the card needs is asked four pictures later, so nobody waits for the answer.
     const unsigned clock = m_clocks[m_clock % 4];
-    if ( m_clock >= 4 )
+    if ( m_timed && m_clock >= 4 )
     {
         GLuint ready = 0;
         glGetQueryObjectuiv( clock, GL_QUERY_RESULT_AVAILABLE, &ready );
         GLuint64 nanos = 0;
-        if ( ready ) glGetQueryObjectui64v( clock, GL_QUERY_RESULT, &nanos );
+        if ( ready ) queryResult( clock, &nanos );
         m_gpuTime = float( double( nanos ) * 1e-9 );
     }
     m_clock++;
-    glBeginQuery( GL_TIME_ELAPSED, clock );
+    if ( m_timed ) glBeginQuery( GL_TIME_ELAPSED, clock );
 
     glEnable( GL_DEPTH_TEST );
     glDepthMask( GL_TRUE );
@@ -1212,7 +1366,7 @@ void Renderer::draw( const World &world, const Effects &effects, const ViewS &vi
     glUniform1f( glGetUniformLocation( m_figure, "uTime" ), view.m_time );
     for ( const auto &l : m_lists )
     {
-        const bool cloth = l.first == &m_banner || l.first == &m_boss;
+        const bool cloth = l.first == &m_banner || ( l.first >= m_giant && l.first < m_giant + Giants );
         if ( cloth ) glDisable( GL_CULL_FACE );
         drawInstances( *l.first, l.second );
         if ( cloth ) glEnable( GL_CULL_FACE );
@@ -1259,7 +1413,7 @@ void Renderer::draw( const World &world, const Effects &effects, const ViewS &vi
     flush( m_sprites, m_sheet );
     flush( m_texts, m_glyphs.texture.id );
 
-    glEndQuery( GL_TIME_ELAPSED );
+    if ( m_timed ) glEndQuery( GL_TIME_ELAPSED );
 
     // Everything back to what raylib expects.
     glDepthMask( GL_TRUE );

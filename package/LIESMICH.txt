@@ -7,6 +7,8 @@ STARTEN
   Windows:     den ganzen Ordner auspacken, dann Headcount.exe starten.
   Linux:       den ganzen Ordner auspacken, dann ./Headcount starten.
   Steam Deck:  im Desktop-Modus auspacken und Headcount als "Steam-fremdes Spiel" hinzufügen.
+  Android:     Headcount-@VERSION@-android.apk aufs Handy kopieren und dort antippen. Android fragt dabei, ob die App,
+               mit der du die Datei öffnest, etwas installieren darf. Nötig ist Android 8 oder neuer.
 
   Der Ordner "assets" (die Musik) gehört neben das Programm. Installiert wird nichts.
   Das Programm ist nicht signiert; Windows kann deshalb beim ersten Start nachfragen.
@@ -31,14 +33,25 @@ SO GEHT ES
   Schilde       halten Kugeln auf; Bomben, Fässer, Flammen und Scharfschützen nicht
   Fässer        im Gedränge abschießen, das Pulver reißt große Löcher
   Ausbrecher    rennen in gelben Hemden durch die Seitenkanäle; ein Warnzeichen blinkt an ihrer Seite
-  Riesen        werfen Felsen; der rote Kreis zeigt, wo der Stein einschlägt
+
+
+DIE VIER RIESEN
+
+  Steinriese    wirft Felsen; der rote Kreis zeigt, wo der Stein einschlägt
+  Sandriese     taucht ab, dann trifft ihn nichts; der wandernde Hügel zeigt, wo er wieder hochkommt
+  Eisriese      friert die Tore einer Seite ein; schieß das Eis herunter, bevor du hindurchläufst
+  Feuerriese    legt eine brennende Spur über die Bahn; auch die Roten verbrennen darin
 
 
 SPIELARTEN
 
   Feldzug       20 Level. Je drei Sterne: Sieg, wenige Gefallene, eine Aufgabe
+  Durchmarsch   fünf Etappen mit demselben Trupp. Wer fällt, fehlt in der nächsten; Sanitäter holen Leute zurück.
+                Dazwischen wählst du einen von drei Wegen: Jeder bringt etwas, und fast jeder hat einen Haken.
+                Der Marsch ist gespeichert, du kannst nach jeder Etappe aufhören und später weitergehen
   Endlos        Welle auf Welle; nach jeder wählst du eine von drei Karten
-  Tageslauf     jeden Tag eine andere Strecke mit zwei Sonderregeln, für alle gleich
+  Tageslauf     jeden Tag eine andere Strecke mit zwei Sonderregeln, für alle gleich. "Kopieren" legt dein Ergebnis
+                als kurzen Text in die Zwischenablage, zum Vergleichen mit anderen
   Zu zweit      Taste T (Gamepad: X) in der Auswahl. Zwei Trupps, ein Gegner: Einer sammelt, der andere hält die Mitte.
                 Ein geschlagener Trupp kommt wieder, wenn der andere Tore für ihn einsammelt
 
@@ -60,11 +73,22 @@ STEUERUNG
   Grün             Pfeile links / rechts   Enter oder Pfeil hoch    ein Gamepad: rechter Stick und R1
   Mit zwei Gamepads hat jeder sein eigenes.
 
+  Handy und Tablet
+  Laufen           den Finger irgendwo auf dem Bild nach links oder rechts ziehen; ein kurzer Wisch genügt
+  Luftschlag       auf die Bombe unten rechts tippen
+  Pause            der Knopf oben links oder die Zurück-Geste
+  Zu zweit         Blau steuert auf der linken Bildhälfte, Grün auf der rechten; jeder hat seine eigene Bombe
+
 
 DREI SCHWIERIGKEITSGRADE
 
   Leicht, Normal und Schwer, je Level einzeln wählbar, mit eigenen Sternen und eigenen Bestwerten.
   Ein Sieg auf Schwer bringt einen Stern extra. Mit den Sternen kaufst du Ausrüstung, die du jederzeit umverteilen kannst.
+
+
+ERFOLGE
+
+  24 Erfolge und eine Statistik über alle Spiele, auf der Seite "Erfolge" im Hauptmenü.
 
 
 GRAFIK
@@ -76,3 +100,4 @@ SPIELSTAND
 
   Windows:     %APPDATA%\Headcount
   Linux/Deck:  ~/.config/headcount
+  Android:     in der App selbst; wer sie deinstalliert, löscht ihn

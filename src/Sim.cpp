@@ -6,8 +6,11 @@
 #include "Sim.h"
 
 #include "Bot.h"
+#include "Deeds.h"
 #include "Governor.h"
+#include "Lang.h"
 #include "Settings.h"
+#include "Texts.h"
 
 #include <algorithm>
 #include <chrono>
@@ -41,6 +44,7 @@ struct ResultS
     float  m_time = 0.0f;
     float  m_scare = 1e9f;       ///< the nearest the crowd's front came
     TallyS m_tally;
+    MarchS m_march;              ///< a march after the stage
     size_t m_crowd = 0;          ///< most enemies at once
     double m_ms = 0.0;           ///< mean time of a step
     double m_worst = 0.0;        ///< longest step
@@ -55,7 +59,7 @@ struct TeamS
     float     m_limit = 600.0f;
 };
 
-ResultS play( const LevelS &level, const TeamS &team, unsigned seed )
+ResultS play( const LevelS &level, const TeamS &team, unsigned seed, const MarchS *march = nullptr )
 {
     World world;
     Bot   first( team.m_skill, seed * 7 + 1, 0 ), second( team.m_skill, seed * 7 + 2, 1 );
@@ -87,6 +91,11 @@ ResultS play( const LevelS &level, const TeamS &team, unsigned seed )
     r.m_tally = world.tally();
     r.m_stars = r.m_won ? world.stars() : 0;
     r.m_progress = world.progress();
+    if ( march )
+    {
+        r.m_march = *march;
+        arrive( r.m_march, world );
+    }
     return r;
 }
 
@@ -111,6 +120,36 @@ int winsOf( const std::vector<ResultS> &all )
     int n = 0;
     for ( const ResultS &r : all ) n += r.m_won ? 1 : 0;
     return n;
+}
+
+/**
+ * Plays the next stage of many marches at once.
+ * @param[in] all the marches before the stage
+ * @param[in] team who plays
+ * @param[in] way the route everybody takes, COUNT: the bot chooses
+ * @return one result per march
+ */
+std::vector<ResultS> playStage( const std::vector<MarchS> &all, const TeamS &team, RouteE way = RouteE::COUNT )
+{
+    std::vector<ResultS> out( all.size() );
+    for ( size_t first = 0; first < all.size(); first += 8 )
+    {
+        std::vector<std::thread> threads;
+        for ( size_t i = first; i < std::min( all.size(), first + 8 ); i++ )
+        {
+            threads.emplace_back( [&, i]()
+            {
+                const MarchS &m = all[i];
+                RouteE        r = way;
+                const auto    offers = routesOf( m );
+                Bot           bot( team.m_skill, m.m_seed * 31u + unsigned( m.m_stage ) );
+                if ( way == RouteE::COUNT && !offers.empty() ) r = offers[size_t( bot.route( m ) )];
+                out[i] = play( marchLevel( m, offers.empty() ? RouteE::COUNT : r ), team, m.m_seed * 11u + unsigned( m.m_stage ), &m );
+            } );
+        }
+        for ( std::thread &t : threads ) t.join();
+    }
+    return out;
 }
 
 /// @return the value a share of the numbers stays below. @param[in] v the numbers @param[in] share 0..1
@@ -490,6 +529,216 @@ void suiteNews()
     }
 }
 
+/// A giant alone on the stage, near enough to act at once.
+LevelS stageOf( GiantE kind, int hp )
+{
+    LevelS   l = stage();
+    SegmentS s{ 0, 1.0f, 0.6f };
+    s.m_boss = hp;
+    s.m_giant = int( kind );
+    l.m_column = { s };
+    l.m_distance = 52.0f;
+    return l;
+}
+
+/// Every giant keeps his own rule.
+void suiteGiants()
+{
+    World        world;
+    const float  dt = 1.0f / 60.0f;
+    InputS       in;
+    in.m_hasTarget = true;
+    auto         game = [&]( const LevelS &l, int count, float seconds, auto each )
+    {
+        world.start( l, {}, 5 );
+        world.setCount( count );
+        world.events().clear();
+        while ( world.time() < seconds && world.state() == StateE::RUNNING )
+        {
+            world.step( dt, in );
+            each();
+            world.events().clear();
+        }
+    };
+
+    // Sand: he goes under, nothing hits him there, he comes up elsewhere and falls in the end.
+    {
+        int   dives = 0, rises = 0, hits = 0, before = -1;
+        float from = 0.0f, moved = 0.0f;
+        game( stageOf( GiantE::SAND, 9000 ), 400, 60.0f, [&]()
+        {
+            for ( const EventS &e : world.events() )
+            {
+                if ( e.m_type == EventE::BOSS_DIVE ) { dives++; from = e.m_x; }
+                if ( e.m_type == EventE::BOSS_RISE ) { rises++; moved = std::max( moved, std::fabs( e.m_x - from ) ); }
+            }
+            if ( world.bosses().empty() ) return;
+            const BossS &b = world.bosses().front();
+            in.m_target = b.m_x;
+            const bool under = b.m_down > 0.6f;
+            if ( under && before >= 0 && b.m_hp != before ) hits++;
+            before = under ? int( b.m_hp ) : -1;
+        } );
+        check( dives > 0 && rises > 0, "the sand giant does not dive", dives );
+        check( hits == 0, "the sand giant is hit under the ground", hits );
+        check( moved > 1.5f, "the sand giant comes up where he went down", moved );
+        check( world.state() == StateE::WON && world.tally().m_giants[int( GiantE::SAND )] == 1, "the sand giant cannot be beaten" );
+    }
+
+    // Ice: a frozen gate gives nothing; the squad's fire frees it again.
+    for ( int stay = 0; stay < 2; stay++ )
+    {
+        LevelS l = stageOf( GiantE::ICE, 1000000 );
+        l.m_left = "+";
+        l.m_leftValue = 1;
+        int freezes = 0, iced = 0, thawed = 0, worse = 0, last = 0;
+        in.m_target = 0.0f;
+        game( l, 60, 14.0f, [&]()
+        {
+            for ( const EventS &e : world.events() )
+            {
+                freezes += e.m_type == EventE::FREEZE;
+                iced += e.m_type == EventE::ICED;
+                thawed += e.m_type == EventE::THAW;
+                // Nothing else gives or takes anybody in the step in which ice breaks.
+                if ( e.m_type == EventE::ICED && world.count() != last ) worse++;
+            }
+            last = world.count();
+            float frozen = 99.0f;
+            for ( const GateS &g : world.left() ) if ( !g.m_done && g.m_ice > 0.0f && g.m_s > -0.5f ) frozen = std::min( frozen, g.m_s );
+            // Stands there from the beginning, or comes only when the ice is before the door.
+            in.m_target = stay || frozen < 1.8f ? -ChannelX : 0.0f;
+        } );
+        check( freezes > 0, "the ice giant freezes nothing" );
+        check( worse == 0, "a frozen gate gives something", worse );
+        if ( stay ) check( thawed > 2, "the squad's fire frees no gate", thawed );
+        else check( iced > 0, "nobody ran into the ice" );
+    }
+
+    // Fire: whoever stays in the trail burns, whoever leaves it does not; the crowd in it burns as well.
+    int left[2] = {}, burnt = 0, fires = 0;
+    for ( int run = 0; run < 2; run++ )
+    {
+        in.m_target = 0.0f;
+        game( stageOf( GiantE::FIRE, 1000000 ), 200, 13.0f, [&]()
+        {
+            for ( const EventS &e : world.events() ) fires += e.m_type == EventE::FIRE;
+            if ( !run ) return;
+            // To the place farthest from all the flames.
+            auto room = [&]( float x )
+            {
+                float d = 99.0f;
+                for ( const RockS &r : world.rocks() ) d = std::min( d, std::fabs( x - r.m_x ) );
+                for ( const FireS &f : world.fires() ) d = std::min( d, std::fabs( x - f.m_x ) );
+                return d;
+            };
+            if ( room( in.m_target ) > 3.9f ) return;
+            for ( float x = -7.0f; x <= 7.0f; x += 1.0f ) if ( room( x ) > room( in.m_target ) + 0.5f ) in.m_target = x;
+        } );
+        left[run] = world.count();
+    }
+    check( fires > 0, "the fire giant lights nothing" );
+    check( left[0] < 180, "somebody who stays in the fire does not burn", left[0] );
+    check( left[1] > left[0] + 20 && left[1] >= 190, "somebody who leaves the fire burns", left[1] );
+    {
+        LevelS   l = stageOf( GiantE::FIRE, 1000000 );
+        SegmentS s{ 1200, 1.0f, 0.6f };
+        l.m_column.insert( l.m_column.begin(), s );
+        l.m_distance = 24.0f;
+        in.m_target = 0.0f;
+        game( l, 900, 40.0f, []() {} );
+        burnt = world.tally().m_burnt;
+    }
+    check( burnt > 0, "the crowd does not burn in its giant's fire", burnt );
+}
+
+/// The march: who goes along, what the ways bring and cost, how it ends.
+void suiteMarch()
+{
+    MarchS m = newMarch( GradeE::NORMAL, 1, 4 );
+    check( routesOf( m ).empty(), "a way to choose before the first stage" );
+    World world;
+    world.start( marchLevel( m, RouteE::COUNT ), {}, 1 );
+    check( world.count() == marchStage( 1, 4 ).m_start && !world.squad().trade( TradeE::MEDIC ), "the march begins with somebody else", world.count() );
+
+    // Between two stages: always the quiet way last, two others, never a specialist nobody has room for.
+    m.m_stage = 2;
+    m.m_pack[0] = { 100, { MaxTrade, 1, 0 } };
+    m.m_back = 30;
+    for ( unsigned seed = 1; seed <= 200; seed++ )
+    {
+        m.m_seed = seed;
+        const auto r = routesOf( m );
+        check( r.size() == 3 && r[2] == RouteE::REST && r[0] != r[1] && r[0] != RouteE::REST && r[1] != RouteE::REST, "wrong ways", seed );
+        check( r[0] != RouteE::SNIPER && r[1] != RouteE::SNIPER, "a fifth sharpshooter is offered", seed );
+        check( r == routesOf( m ), "the ways change when one looks again", seed );
+    }
+    // What every way brings and what it costs.
+    auto sum = []( const LevelS &l, auto field ) { int n = 0; for ( const SegmentS &s : l.m_column ) n += field( s ); return n; };
+    const LevelS quiet = marchLevel( m, RouteE::REST );
+    for ( int way = 0; way < Routes; way++ )
+    {
+        const LevelS l = marchLevel( m, RouteE( way ) );
+        world.start( l, {}, 1 );
+        const int n = world.count(), heads = sum( l, []( const SegmentS &s ) { return s.m_count; } ) - sum( quiet, []( const SegmentS &s ) { return s.m_count; } );
+        const int runners = sum( l, []( const SegmentS &s ) { return s.m_runners; } ) - sum( quiet, []( const SegmentS &s ) { return s.m_runners; } );
+        const int shields = sum( l, []( const SegmentS &s ) { return s.m_shields; } ) - sum( quiet, []( const SegmentS &s ) { return s.m_shields; } );
+        const int brutes = sum( l, []( const SegmentS &s ) { return s.m_brutes; } ) - sum( quiet, []( const SegmentS &s ) { return s.m_brutes; } );
+        const int giants = sum( l, []( const SegmentS &s ) { return s.m_boss > 0; } ) - sum( quiet, []( const SegmentS &s ) { return s.m_boss > 0; } );
+        check( n == ( way == int( RouteE::REST ) ? 130 : way == int( RouteE::RECRUITS ) ? 125 : 100 ), "a way brings the wrong number of soldiers", way * 1000 + n );
+        check( world.squad().trade( TradeE::SNIPER ) == MaxTrade, "a sharpshooter stayed behind", way );
+        check( world.squad().trade( TradeE::FLAMER ) == ( way == int( RouteE::FLAMER ) ? 2 : 1 ), "flamethrowers", way );
+        check( world.squad().trade( TradeE::MEDIC ) == ( way == int( RouteE::MEDIC ) ? 1 : 0 ), "medics", way );
+        check( ( heads > 0 ) == ( way == int( RouteE::SNIPER ) ), "more enemies on the wrong way", way );
+        check( ( runners > 0 ) == ( way == int( RouteE::FLAMER ) ), "runners on the wrong way", way );
+        check( ( shields > 0 ) == ( way == int( RouteE::MEDIC ) ), "shields on the wrong way", way );
+        check( ( brutes > 0 ) == ( way == int( RouteE::RECRUITS ) ), "brutes on the wrong way", way );
+        check( ( giants > 0 ) == ( way == int( RouteE::STRIKE ) ), "a giant on the wrong way", way );
+        check( ( world.strikeCharge() > 0.9f ) == ( way == int( RouteE::STRIKE ) ), "a full strike on the wrong way", way );
+    }
+
+    // A stage that is won: the survivors go on, two squads share them out; one that is lost ends it.
+    for ( int players = 1; players <= 2; players++ )
+    {
+        MarchS march = newMarch( GradeE::EASY, players, 9 );
+        LevelS l = stage();
+        l.m_column = { SegmentS{ 30, 1.0f, 0.6f } };
+        l.m_distance = 40.0f;
+        world.start( l, {}, 3, players );
+        world.setCount( 41, 0 );
+        if ( players > 1 ) world.setCount( 20, 1 );
+        world.hire( TradeE::MEDIC, players - 1 );
+        while ( world.state() == StateE::RUNNING && world.time() < 60.0f ) world.step( 1.0f / 60.0f, {}, {} );
+        const int all = world.count();
+        arrive( march, world );
+        check( world.state() == StateE::WON && march.m_stage == 2 && march.m_kills == 30, "the stage does not count", march.m_kills );
+        check( march.soldiers() == all && std::abs( march.m_pack[0].m_soldiers - ( players > 1 ? march.m_pack[1].m_soldiers : all ) ) <= 1, "the survivors are not all there", march.soldiers() );
+        check( march.m_pack[players - 1].m_trade[int( TradeE::MEDIC )] == 1, "the medic stayed behind" );
+        l.m_column = { SegmentS{ 3000, 50.0f, 0.5f } };
+        world.start( l, {}, 3, players );
+        while ( world.state() == StateE::RUNNING && world.time() < 90.0f ) world.step( 1.0f / 60.0f, {}, {} );
+        arrive( march, world );
+        check( world.state() == StateE::LOST && march.m_stage == 2 && march.m_fallen > 0, "a lost stage goes on", march.m_stage );
+    }
+
+    // From the first to the last stage with a beginner on easy, and with somebody who does nothing.
+    TeamS team;
+    team.m_skill = SkillE::CASUAL;
+    std::vector<MarchS> all;
+    for ( int i = 0; i < 8; i++ ) all.push_back( newMarch( GradeE::EASY, 1, unsigned( 40 + i ) ) );
+    const size_t begun = all.size();
+    for ( int s = 1; s <= Stages; s++ )
+    {
+        std::vector<MarchS> next;
+        for ( const ResultS &r : playStage( all, team ) ) if ( r.m_won ) next.push_back( r.m_march );
+        all = next;
+    }
+    check( all.size() * 8 >= begun * 6, "beginners lose the march on easy", double( all.size() ) );
+    for ( const MarchS &one : all ) check( one.m_stage == Stages + 1 && one.soldiers() > 0, "a march without an end", one.m_stage );
+    team.m_skill = SkillE::IDLE;
+    check( !playStage( { newMarch( GradeE::EASY, 1, 5 ) }, team )[0].m_won, "somebody who does nothing wins a stage" );
+}
+
 /// The automatic graphics level against made-up times.
 void suiteGovernor()
 {
@@ -710,6 +959,119 @@ void suiteSettings( const std::string &dir )
     check( !c.load( file + ".none" ), "a file that is not there" );
 }
 
+/// Achievements and statistics: what a game adds, what an old file is worth already, the text to pass on.
+void suiteDeeds( const std::string &dir )
+{
+    const std::string file = settingsFolder( dir ) + "/deeds.ini";
+    SettingsS         s;
+    check( newDeeds( s, s ).empty(), "an achievement out of nothing" );
+    // A record of version 0.1 counts at once, and only once.
+    s.m_old[1] = { 156337, 834, 42 };
+    const std::vector<DeedE> old = newDeeds( s, s );
+    check( old.size() == 2 && old[0] == DeedE::WAVES && old[1] == DeedE::FAR, "wave 42 of an old file", double( old.size() ) );
+    check( newDeeds( s, s ).empty(), "an achievement twice" );
+    // Every achievement has a name, a text in both languages and a goal its own value reaches.
+    const int before = g_language;
+    for ( int d = 0; d < Deeds; d++ )
+    {
+        const DeedE deed = DeedE( d );
+        check( deedGoal( deed ) > 0 && deedValue( deed, SettingsS{} ) == 0 && !deedDone( deed, SettingsS{} ), "an achievement without a goal", d );
+        g_language = 0;
+        const std::string name = deedName( deed ), text = deedText( deed );
+        g_language = 1;
+        check( !name.empty() && !text.empty() && name != deedName( deed ) && text != deedText( deed ), "an achievement without a translation", d );
+        for ( int e = 0; e < d; e++ ) check( std::string( deedName( deed ) ) != deedName( DeedE( e ) ), "two achievements of the same name", d );
+    }
+    g_language = before;
+    {
+        // Everything done: all of them, none left out.
+        SettingsS all;
+        for ( auto &l : all.m_stars ) for ( int &g : l ) g = 7;
+        for ( long long &v : all.m_stat ) v = 2000000;
+        all.m_totalKills = 2000000;
+        all.m_marches[0][2] = { Stages, 100, 1000 };
+        SettingsS none;
+        const int won = int( newDeeds( none, all ).size() );
+        check( won == Deeds, "an achievement nobody can win", won );
+    }
+    // A real game: the world's numbers arrive in the statistics.
+    {
+        World  world;
+        Bot    bot( SkillE::GOOD, 3 );
+        world.start( graded( campaign()[5], GradeE::EASY ), {}, 9 );
+        while ( world.state() == StateE::RUNNING && world.time() < 400.0f )
+        {
+            world.step( 1.0f / 60.0f, bot.play( world, 1.0f / 60.0f ) );
+            world.events().clear();
+        }
+        check( world.state() == StateE::WON, "the test's game is lost" );
+        SettingsS g;
+        addGame( g, world );
+        const TallyS &t = world.tally();
+        check( g.m_stat[int( StatE::GAMES )] == 1 && g.m_stat[int( StatE::WINS )] == 1 && g.m_totalKills == world.kills() && world.kills() > 100, "a game's kills", double( g.m_totalKills ) );
+        check( g.m_stat[int( StatE::BARRIERS )] == t.m_barriers && t.m_barriers > 0 && g.m_stat[int( StatE::GATES )] == t.m_gates && t.m_gates > 0, "a game's barriers and gates", t.m_gates );
+        check( g.m_stat[int( StatE::BEST_SQUAD )] == world.best() && g.m_stat[int( StatE::FALLEN )] == t.m_fallen, "a game's soldiers", world.best() );
+        check( g.m_stat[int( StatE::HANDMADE )] == ( t.m_strikes == 0 ? 1 : 0 ) && g.m_stat[int( StatE::CLEAN )] == ( t.m_fallen == 0 ? 1 : 0 ), "a victory without help" );
+        addGame( g, world );
+        check( g.m_stat[int( StatE::GAMES )] == 2 && g.m_totalKills == 2 * world.kills() && g.m_stat[int( StatE::BEST_SQUAD )] == world.best(), "sums and maxima", double( g.m_totalKills ) );
+        g.m_deeds[3] = 1;
+        check( g.save( file ), "the statistics cannot be written" );
+        SettingsS h;
+        h.load( file );
+        bool same = h.m_totalKills == g.m_totalKills;
+        for ( int i = 0; i < Stats; i++ ) same = same && h.m_stat[i] == g.m_stat[i];
+        for ( int i = 0; i < MaxDeeds; i++ ) same = same && h.m_deeds[i] == g.m_deeds[i];
+        check( same, "the statistics changed on their way through the file" );
+        check( statLines( h ).size() == 20, "lines of the statistics", double( statLines( h ).size() ) );
+    }
+    // The text of the daily run.
+    g_language = 0;
+    const std::string text = dailyText( 20261230, { 2345, 221, 14 }, 1 ), two = dailyText( 20261230, { 2345, 221, 14 }, 2 );
+    check( text.rfind( "Headcount 30.12.2026: Welle 14\n2.345 Gegner in 3:41  (", 0 ) == 0 && text.back() == ')', "the daily run's text" );
+    check( two.find( "Welle 14 zu zweit\n" ) != std::string::npos, "the daily run's text for two" );
+    g_language = before;
+}
+
+/// A march in the settings.
+void suiteMarchFile( const std::string &dir )
+{
+    const std::string file = settingsFolder( dir ) + "/march.ini";
+    SettingsS         a;
+    MarchS           &m = a.m_march = newMarch( GradeE::HARD, 2, 4000000123u );
+    m.m_stage = 3;
+    m.m_pack[0] = { 400, { 1, 0, 2 } };
+    m.m_pack[1] = { 399, { 0, 1, 0 } };
+    m.m_route = RouteE::MEDIC;
+    m.m_back = 55;
+    m.m_fallen = 91;
+    m.m_kills = 12000;
+    m.m_time = 333;
+    check( a.keepMarch( m ), "the first march is a record" );
+    MarchS less = m;
+    less.m_stage = 2;
+    check( !a.keepMarch( less ), "a shorter march beats a longer one" );
+    a.save( file );
+    SettingsS b;
+    b.load( file );
+    const MarchS &n = b.m_march;
+    check( n.m_stage == 3 && n.m_grade == GradeE::HARD && n.m_players == 2 && n.m_seed == 4000000123u && n.m_route == RouteE::MEDIC && n.m_back == 55 && n.m_fallen == 91 && n.m_kills == 12000 && n.m_time == 333, "the march changed" );
+    check( n.m_pack[0].m_soldiers == 400 && n.m_pack[1].m_soldiers == 399 && n.m_pack[0].m_trade[2] == 2 && n.m_pack[1].m_trade[1] == 1, "the march's squads changed" );
+    check( b.m_marches[1][2].m_stages == 2 && b.m_marches[1][2].m_kills == 12000, "the march's record changed", b.m_marches[1][2].m_stages );
+    // Nonsense in the file: no march rather than a broken one.
+    for ( const char *bad : { "march_now_stage=9", "march_now_stage=3\nmarch_now_players=7", "march_now_stage=3\nmarch_now_grade=5", "march_now_stage=3\nmarch_now_players=1\nmarch_now_soldiers1=-4" } )
+    {
+        std::FILE *f = std::fopen( file.c_str(), "w" );
+        if ( f )
+        {
+            std::fprintf( f, "%s\n", bad );
+            std::fclose( f );
+        }
+        SettingsS c;
+        c.load( file );
+        check( c.m_march.m_stage == 0, "a broken march is taken" );
+    }
+}
+
 /// The hardest factor on the hit points a player still masters in most of the games, searched from a guess on.
 float hardest( LevelS l, const TeamS &team, int seeds, float guess )
 {
@@ -746,6 +1108,110 @@ int printTune( int only, int seeds )
     return 0;
 }
 
+int tuneMarch( int players, int grade, int games )
+{
+    static const char *const Names[Grades] = { "easy", "normal", "hard" };
+    for ( int g = 0; g < Grades; g++ )
+    {
+        if ( grade >= 0 && g != grade ) continue;
+        // Nine of ten who come to a stage shall master it: beginners on normal, practised players on hard.
+        TeamS team;
+        team.m_skill = g == 2 ? SkillE::GOOD : SkillE::CASUAL;
+        team.m_players = players;
+        const float         wanted = g == 0 ? 0.97f : 0.89f, slack = g == 0 ? 0.8f : 1.0f;
+        std::vector<MarchS> all;
+        for ( int i = 0; i < games; i++ ) all.push_back( newMarch( GradeE( g ), players, unsigned( 1000 + 17 * i ) ) );
+        std::printf( "%d players, %s:", players, Names[g] );
+        for ( int stage = 1; stage <= Stages; stage++ )
+        {
+            float &hard = marchHard( players, GradeE( g ), stage );
+            auto   works = [&]( float h )
+            {
+                hard = h;
+                return float( winsOf( playStage( all, team ) ) ) >= wanted * float( games );
+            };
+            // From the last measured value on, so little is to be searched.
+            const float guess = hard / slack;
+            float       low = guess, high = guess;
+            if ( works( guess ) ) while ( high < 90.0f && works( high *= 1.4f ) ) low = high;
+            else while ( low > 0.1f && !works( low /= 1.4f ) ) high = low;
+            for ( int i = 0; i < 3; i++ )
+            {
+                const float middle = std::sqrt( low * high );
+                ( works( middle ) ? low : high ) = middle;
+            }
+            hard = slack * low;
+            std::vector<MarchS> next;
+            std::vector<int>    counts, fallen;
+            for ( const ResultS &r : playStage( all, team ) )
+            {
+                if ( !r.m_won ) continue;
+                next.push_back( r.m_march );
+                counts.push_back( r.m_count );
+                fallen.push_back( r.m_tally.m_fallen );
+            }
+            std::printf( " %.2ff,", hard );
+            std::fprintf( stderr, "  stage %d: %d of %d, %d left (%d .. %d), fallen %d %d %d\n", stage, int( next.size() ), games, quantile( counts ), quantile( counts, 0.1f ), quantile( counts, 0.9f ),
+                          quantile( fallen, 0.2f ), quantile( fallen ), quantile( fallen, 0.8f ) );
+            if ( next.empty() ) return 1;
+            // Those who were lost are made up for by others who came through, so the next stage is measured as well.
+            for ( size_t i = 0; int( next.size() ) < games; i++ )
+            {
+                next.push_back( next[i] );
+                next.back().m_seed += 5000u + unsigned( i );
+            }
+            all = next;
+        }
+        std::printf( "\n" );
+        std::fflush( stdout );
+    }
+    return 0;
+}
+
+int printMarch( int players, int games )
+{
+    static const char *const Names[Grades] = { "easy", "normal", "hard" };
+    static const char *const Ways[Routes + 1] = { "rest", "sniper", "flamer", "medic", "recruits", "strike", "by choice" };
+    std::printf( "players grade  who    way       | all five | came through each stage | soldiers at the end (10 50 90%%) | fallen (10 50 90%%) | minutes\n" );
+    for ( int g = 0; g < Grades; g++ )
+    {
+        for ( SkillE skill : { SkillE::CASUAL, SkillE::GOOD } )
+        {
+            // The single ways only where they are compared: a beginner on normal.
+            for ( int way = g == 1 && skill == SkillE::CASUAL && players == 1 ? 0 : Routes; way <= Routes; way++ )
+            {
+                TeamS team;
+                team.m_skill = skill;
+                team.m_players = players;
+                std::vector<MarchS> all;
+                for ( int i = 0; i < games; i++ ) all.push_back( newMarch( GradeE( g ), players, unsigned( 777 + 13 * i ) ) );
+                std::vector<int> counts, fallen, times;
+                int              through[Stages] = {};
+                for ( int stage = 1; stage <= Stages && !all.empty(); stage++ )
+                {
+                    std::vector<MarchS> next;
+                    for ( const ResultS &r : playStage( all, team, RouteE( way ) ) )
+                    {
+                        if ( !r.m_won ) continue;
+                        next.push_back( r.m_march );
+                        through[stage - 1]++;
+                        if ( stage < Stages ) continue;
+                        counts.push_back( r.m_march.soldiers() );
+                        fallen.push_back( r.m_march.m_fallen );
+                        times.push_back( r.m_march.m_time );
+                    }
+                    all = next;
+                }
+                std::printf( "%d       %-6s %-6s %-9s | %3d of %d | %3d %3d %3d %3d %3d | %6d %6d %6d | %5d %5d %5d | %.1f\n", players, Names[g], skill == SkillE::GOOD ? "good" : "casual", Ways[way], through[Stages - 1], games,
+                             through[0], through[1], through[2], through[3], through[4], quantile( counts, 0.1f ), quantile( counts ), quantile( counts, 0.9f ), quantile( fallen, 0.1f ), quantile( fallen ),
+                             quantile( fallen, 0.9f ), float( quantile( times ) ) / 60.0f );
+                std::fflush( stdout );
+            }
+        }
+    }
+    return 0;
+}
+
 int runChecks( const std::string &suite, const std::string &settingsDir )
 {
     auto wanted = [&suite]( const char *name ) { return suite.empty() || suite == name; };
@@ -761,6 +1227,8 @@ int runChecks( const std::string &suite, const std::string &settingsDir )
     };
     run( "rules", suiteRules );
     run( "news", suiteNews );
+    run( "giants", suiteGiants );
+    run( "march", suiteMarch );
     run( "crowd", suiteCrowd );
     run( "governor", suiteGovernor );
     run( "rates", suiteRates );
@@ -771,7 +1239,12 @@ int runChecks( const std::string &suite, const std::string &settingsDir )
         run( name.c_str(), [part]() { suiteCampaign( 4 * part - 3, 4 * part ); } );
     }
     run( "endless", suiteEndless );
-    run( "settings", [&settingsDir]() { suiteSettings( settingsDir ); } );
+    run( "settings", [&settingsDir]()
+    {
+        suiteSettings( settingsDir );
+        suiteMarchFile( settingsDir );
+    } );
+    run( "deeds", [&settingsDir]() { suiteDeeds( settingsDir ); } );
     if ( !any )
     {
         std::printf( "no suite named %s\n", suite.c_str() );

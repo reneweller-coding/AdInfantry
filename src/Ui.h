@@ -27,9 +27,21 @@ const Color Grey{ 150, 160, 182, 255 };
 void uiInit( const unsigned char *data, int size );
 void uiShutdown();
 
-/// Fits the units to the window; once per frame.
-void uiFrame();
+/**
+ * @brief Fits the units to the window; once per frame, before anything of the menus and the display.
+ * @param[in] left,right pixels at the sides that a phone's camera takes: everything is drawn between them
+ */
+void uiFrame( float left = 0.0f, float right = 0.0f );
 
+/// From here on x counts from the left edge that is free. End it with uiEnd().
+void uiBegin();
+void uiEnd();
+
+/// Covers the whole screen, also beside the cut-out. @param[in] color its colour
+void veil( Color color );
+
+/// @return pixels left of x = 0
+float uiLeft();
 /// @return the width of the screen in units (its height is 720)
 float uiWidth();
 /// @return pixels per unit

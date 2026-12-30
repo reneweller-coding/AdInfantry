@@ -47,7 +47,7 @@ struct FallenS
     float m_vx = 0.0f, m_vy = 0.0f, m_vs = 0.0f;
     float m_yaw = 0.0f, m_spin = 0.0f, m_turn = 0.0f, m_age = 0.0f;
     int   m_tier = 0;
-    int   m_kind = 0;          ///< 0 crowd, 1 brute, 2 squad (m_tier: whose), 3 boss, 4 runner
+    int   m_kind = 0;          ///< 0 crowd, 1 brute, 2 squad (m_tier: whose), 3 giant (m_tier: which), 4 runner
 };
 
 /// A number that rises and fades.
@@ -93,6 +93,7 @@ private:
     void       puff( float x, float y, float s, float size, int n );
     void       blast( float x, float s, float radius );
     void       rise( float x, float y, float s, const std::string &text, float size, float r, float g, float b );
+    void       dust( float x, float s, float size, int n, const float tone[3] );
     void       chips( float x, float y, float s, int n, float speed, float r, float g, float b );
     float      random( float a, float b );
     uint32_t   m_state = 1234567u;

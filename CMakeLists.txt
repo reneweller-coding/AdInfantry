@@ -8,13 +8,23 @@ set( CMAKE_POLICY_VERSION_MINIMUM 3.5 )
 set( CMAKE_POLICY_DEFAULT_CMP0091 NEW )
 set( CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" )
 
-project( Headcount VERSION 0.2.0 LANGUAGES C CXX )
+project( Headcount VERSION 0.3.0 LANGUAGES C CXX )
 
 set( CMAKE_CXX_STANDARD 20 )
 set( CMAKE_CXX_STANDARD_REQUIRED ON )
 set( CMAKE_CXX_EXTENSIONS OFF )
 
 set( HEADCOUNT_BIN_DIR "" CACHE PATH "where the game is copied after each build (bin/<preset>)" )
+
+# OpenGL ES 3.0 instead of OpenGL 3.3: always on Android, on Linux to test that path on a computer (preset linux-gles).
+option( HEADCOUNT_GLES "Draw with OpenGL ES 3.0" OFF )
+if( ANDROID )
+    set( PLATFORM "Android" CACHE STRING "" FORCE )
+    set( HEADCOUNT_GLES ON )
+endif()
+if( HEADCOUNT_GLES )
+    set( OPENGL_VERSION "ES 3.0" CACHE STRING "" FORCE )
+endif()
 
 include( FetchContent )
 set( BUILD_EXAMPLES OFF CACHE BOOL "" FORCE )
@@ -37,7 +47,22 @@ add_custom_command( OUTPUT ${HEADCOUNT_EMBEDDED}
     COMMENT "Embedding assets" VERBATIM )
 
 file( GLOB HEADCOUNT_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.cpp ${CMAKE_SOURCE_DIR}/src/*.h )
-add_executable( Headcount WIN32 ${HEADCOUNT_SOURCES} ${HEADCOUNT_EMBEDDED} )
+if( ANDROID )
+    # NativeActivity loads libmain.so; raylib's android_main (kept by -u) calls main(). 16 KB pages: Android 15.
+    add_library( Headcount SHARED ${HEADCOUNT_SOURCES} ${HEADCOUNT_EMBEDDED} )
+    set_target_properties( Headcount PROPERTIES OUTPUT_NAME main )
+    target_include_directories( Headcount PRIVATE ${ANDROID_NDK}/sources/android/native_app_glue )
+    target_link_libraries( Headcount PRIVATE android log EGL GLESv3 GLESv2 OpenSLES m )
+    target_link_options( Headcount PRIVATE "-Wl,-u,ANativeActivity_onCreate" "-Wl,-u,android_main" "-Wl,-z,max-page-size=16384" )
+else()
+    add_executable( Headcount WIN32 ${HEADCOUNT_SOURCES} ${HEADCOUNT_EMBEDDED} )
+endif()
+if( HEADCOUNT_GLES )
+    target_compile_definitions( Headcount PRIVATE HEADCOUNT_GLES )
+    if( NOT ANDROID )
+        target_link_libraries( Headcount PRIVATE GLESv2 EGL )
+    endif()
+endif()
 target_include_directories( Headcount PRIVATE ${CMAKE_SOURCE_DIR}/src )
 target_link_libraries( Headcount PRIVATE raylib )
 target_compile_definitions( Headcount PRIVATE HEADCOUNT_VERSION="${PROJECT_VERSION}" HEADCOUNT_ROOT="${CMAKE_SOURCE_DIR}" )
@@ -48,8 +73,10 @@ if( MSVC )
     target_link_options( Headcount PRIVATE /ENTRY:mainCRTStartup )
 else()
     target_compile_options( Headcount PRIVATE -Wall -Wextra -Wno-missing-field-initializers )
-    # The C++ runtime inside, so the binary runs on SteamOS and other distributions without matching libstdc++.
-    target_link_options( Headcount PRIVATE -static-libstdc++ -static-libgcc )
+    if( NOT ANDROID )
+        # The C++ runtime inside, so the binary runs on SteamOS and other distributions without matching libstdc++.
+        target_link_options( Headcount PRIVATE -static-libstdc++ -static-libgcc )
+    endif()
 endif()
 if( WIN32 AND EXISTS ${CMAKE_SOURCE_DIR}/res/headcount.ico )
     target_sources( Headcount PRIVATE ${CMAKE_SOURCE_DIR}/res/headcount.rc )   # tools/make_icon.py draws it
@@ -62,8 +89,11 @@ if( HEADCOUNT_BIN_DIR )
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:Headcount> "${HEADCOUNT_OUT}" )
 endif()
 
+if( ANDROID )
+    return()   # no checks on the phone
+endif()
 enable_testing()
 # The checks without a window (src/Sim.cpp), one test per suite, each with a scratch settings folder.
-foreach( suite rules news crowd governor rates campaign1 campaign2 campaign3 campaign4 campaign5 endless settings )
+foreach( suite rules news giants march deeds crowd governor rates campaign1 campaign2 campaign3 campaign4 campaign5 endless settings )
     add_test( NAME ${suite} COMMAND Headcount --sim --suite ${suite} --settings-dir ${CMAKE_BINARY_DIR}/test-settings/${suite} )
 endforeach()

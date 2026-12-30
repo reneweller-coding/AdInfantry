@@ -16,6 +16,7 @@ namespace
 
 constexpr size_t MaxParticles = 3500;
 constexpr size_t MaxFallen    = 700;
+const float      Sand[3]      = { 0.86f, 0.67f, 0.42f };
 
 } // namespace
 
@@ -79,6 +80,26 @@ void Effects::puff( float x, float y, float s, float size, int n )
         p.m_g = 0.95f * tone;
         p.m_b = 0.88f * tone;
         p.m_a = 0.5f;
+    }
+}
+
+void Effects::dust( float x, float s, float size, int n, const float tone[3] )
+{
+    // A ring of it, away from the middle.
+    for ( int i = 0; i < n; i++ )
+    {
+        const float a = random( 0.0f, 6.28f ), v = random( 2.0f, 6.5f ) * size, shade = random( 0.8f, 1.05f );
+        ParticleS  &p = add( SPRITE_SMOKE, x + 0.7f * size * std::cos( a ), random( 0.1f, 0.6f ), s + 0.7f * size * std::sin( a ), random( 0.4f, 0.8f ) * size, random( 0.5f, 1.0f ) );
+        p.m_vx = v * std::cos( a );
+        p.m_vs = v * std::sin( a );
+        p.m_vy = random( 0.6f, 3.0f ) * size;
+        p.m_grow = 1.5f * size;
+        p.m_drag = 2.6f;
+        p.m_spin = random( -2.0f, 2.0f );
+        p.m_r = tone[0] * shade;
+        p.m_g = tone[1] * shade;
+        p.m_b = tone[2] * shade;
+        p.m_a = 0.7f;
     }
 }
 
@@ -360,6 +381,7 @@ void Effects::take( const World &world )
             f.m_x = e.m_x;
             f.m_s = e.m_s;
             f.m_kind = 3;
+            f.m_tier = e.m_value;
             f.m_spin = 1.5f;
             m_fallen.push_back( f );
             m_shake = 1.0f;
@@ -384,10 +406,44 @@ void Effects::take( const World &world )
             p.m_grow = 9.0f;
             p.m_a = 0.8f;
             puff( e.m_x, 0.2f, e.m_s, 1.7f, 9 );
-            chips( e.m_x, 0.3f, e.m_s, 22, 5.0f, 0.52f, 0.47f, 0.42f );
+            static const float Chip[Giants][3] = { { 0.52f, 0.47f, 0.42f }, { 0.82f, 0.62f, 0.36f }, { 0.75f, 0.92f, 1.0f }, { 1.0f, 0.5f, 0.12f } };
+            const float       *c = Chip[e.m_value & 3];
+            chips( e.m_x, 0.3f, e.m_s, 22, 5.0f, c[0], c[1], c[2] );
             m_shake = std::min( 1.0f, m_shake + 0.75f );
             break;
         }
+        case EventE::BOSS_DIVE:
+        case EventE::BOSS_RISE:
+            dust( e.m_x, e.m_s, 1.5f, 34, Sand );
+            chips( e.m_x, 0.4f, e.m_s, 20, 6.0f, Sand[0], Sand[1], Sand[2] );
+            m_shake = std::min( 1.0f, m_shake + ( e.m_type == EventE::BOSS_RISE ? 0.6f : 0.3f ) );
+            break;
+        case EventE::FREEZE:
+        {
+            static const float Snow[3] = { 0.88f, 0.96f, 1.0f };
+            for ( int i = -2; i <= 2; i++ ) dust( e.m_x, e.m_s + 5.0f * float( i ), 0.9f, 7, Snow );
+            chips( e.m_x, 0.6f, e.m_s, 20, 5.5f, 0.7f, 0.92f, 1.0f );
+            ParticleS &p = add( SPRITE_RING, e.m_x, 0.12f, e.m_s, 1.0f, 0.5f );
+            p.m_flat = true;
+            p.m_grow = 12.0f;
+            p.m_r = 0.6f;
+            p.m_g = 0.9f;
+            p.m_a = 0.9f;
+            break;
+        }
+        case EventE::THAW:
+            chips( e.m_x, 0.9f, e.m_s - 0.2f, 24, 5.5f, 0.7f, 0.93f, 1.0f );
+            puff( e.m_x, 0.7f, e.m_s, 0.9f, 5 );
+            break;
+        case EventE::ICED:
+            // Gone through a frozen gate: nothing gained.
+            chips( e.m_x, 0.7f, e.m_s, 12, 4.0f, 0.7f, 0.93f, 1.0f );
+            rise( e.m_x, 1.4f, e.m_s, "0", 1.1f, 0.6f, 0.9f, 1.0f );
+            break;
+        case EventE::FIRE:
+            for ( int i = 0; i < 4; i++ ) blast( e.m_x, FireFrom + 3.0f + ( FireTo - FireFrom - 5.0f ) * float( i ) / 3.0f, 1.2f );
+            m_shake = std::min( 1.0f, m_shake + 0.5f );
+            break;
         case EventE::SHIELD_HIT:
         {
             if ( ++hits > 40 ) break;
@@ -470,6 +526,13 @@ void Effects::take( const World &world )
         }
         default: break;
         }
+    }
+    // Earth flies up all along his way beneath the ground.
+    for ( const BossS &b : world.bosses() )
+    {
+        if ( b.m_down < 0.4f || random( 0.0f, 1.0f ) > 0.55f ) continue;
+        dust( b.m_x, b.m_s, 0.8f, 1, Sand );
+        chips( b.m_x + random( -1.0f, 1.0f ), 0.5f, b.m_s, 1, 4.0f, Sand[0], Sand[1], Sand[2] );
     }
 }
 

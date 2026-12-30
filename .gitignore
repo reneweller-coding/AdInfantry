@@ -2,6 +2,8 @@
 build/
 bin/
 work/
+# The key Android packages are signed with: keep it, updates need the same one.
+keys/
 dist/
 .vs/
 .vscode/

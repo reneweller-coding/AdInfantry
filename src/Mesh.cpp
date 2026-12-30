@@ -476,42 +476,54 @@ MeshBuilder carrierMesh( int detail )
     return m;
 }
 
-MeshBuilder bruteMesh( int detail )
+namespace
+{
+
+/// What tells the big ones apart.
+struct LookS
+{
+    ColorS m_skin = Skin, m_hide{ 122, 40, 34 }, m_belt{ 60, 40, 30 }, m_legs{ 80, 54, 42 }, m_beard{ 84, 44, 30 }, m_bone{ 236, 222, 190 };
+    ColorS m_eyes{ 255, 232, 130 }, m_nose{ 222, 138, 104 }, m_shaft = Wood, m_hammer = Iron;
+    bool   m_helmet = true;   ///< with horns
+};
+
+MeshBuilder brute( int detail, const LookS &look )
 {
     MeshBuilder  m;
     const int    hi = detail ? 12 : 6, lo = detail ? 7 : 4;
-    const ColorS hide{ 122, 40, 34 }, bone{ 236, 222, 190 }, beard{ 84, 44, 30 };
+    const ColorS hide = look.m_hide, bone = look.m_bone, beard = look.m_beard;
     const JointS armL{ PART_ARM_L, 0.6f, 0.0f }, armR{ PART_ARM_R, 0.6f, 0.0f }, head{ PART_HEAD, 0.66f, 0.0f };
     for ( int s : { -1, 1 } )
     {
         const JointS leg{ s < 0 ? PART_LEG_L : PART_LEG_R, 0.27f, 0.0f };
         const float  x = 0.13f * float( s );
-        m.tube( { x, 0.0f, 0.0f }, { x, 0.3f, 0.0f }, 0.1f, 0.12f, lo, ColorS{ 80, 54, 42 }, leg );
+        m.tube( { x, 0.0f, 0.0f }, { x, 0.3f, 0.0f }, 0.1f, 0.12f, lo, look.m_legs, leg );
         if ( detail ) m.ellipsoid( { x, 0.055f, -0.05f }, { 0.11f, 0.065f, 0.15f }, 9, 4, Boot, leg );
     }
     m.ellipsoid( { 0.0f, 0.46f, 0.0f }, { 0.31f, 0.27f, 0.25f }, hi, lo, hide );
-    m.tube( { 0.0f, 0.33f, 0.0f }, { 0.0f, 0.4f, 0.0f }, 0.285f, 0.308f, hi, ColorS{ 60, 40, 30 } );
+    m.tube( { 0.0f, 0.33f, 0.0f }, { 0.0f, 0.4f, 0.0f }, 0.285f, 0.308f, hi, look.m_belt );
     if ( detail ) m.box( { 0.0f, 0.365f, -0.3f }, { 0.055f, 0.045f, 0.02f }, ColorS{ 255, 206, 74 }, {}, 0.012f );
     for ( int s : { -1, 1 } ) m.ellipsoid( { 0.3f * float( s ), 0.62f, 0.0f }, { 0.125f, 0.1f, 0.13f }, hi, lo, Tint, s < 0 ? armL : armR );
-    m.tube( { -0.31f, 0.6f, 0.0f }, { -0.42f, 0.3f, -0.08f }, 0.085f, 0.075f, lo, Skin, armL );
-    m.tube( { 0.31f, 0.6f, 0.0f }, { 0.42f, 0.4f, -0.22f }, 0.085f, 0.075f, lo, Skin, armR );
-    m.ellipsoid( { -0.425f, 0.27f, -0.09f }, { 0.085f, 0.085f, 0.085f }, lo, 5, Skin, armL );
-    m.ellipsoid( { 0.425f, 0.38f, -0.24f }, { 0.085f, 0.085f, 0.085f }, lo, 5, Skin, armR );
-    m.tube( { 0.42f, 0.22f, -0.2f }, { 0.46f, 0.92f, -0.36f }, 0.03f, 0.034f, lo, Wood, armR );
-    m.box( { 0.46f, 0.96f, -0.37f }, { 0.12f, 0.085f, 0.19f }, Iron, armR, 0.03f );
-    m.ellipsoid( { 0.0f, 0.77f, -0.05f }, { 0.165f, 0.155f, 0.155f }, hi, lo, Skin, head );
+    m.tube( { -0.31f, 0.6f, 0.0f }, { -0.42f, 0.3f, -0.08f }, 0.085f, 0.075f, lo, look.m_skin, armL );
+    m.tube( { 0.31f, 0.6f, 0.0f }, { 0.42f, 0.4f, -0.22f }, 0.085f, 0.075f, lo, look.m_skin, armR );
+    m.ellipsoid( { -0.425f, 0.27f, -0.09f }, { 0.085f, 0.085f, 0.085f }, lo, 5, look.m_skin, armL );
+    m.ellipsoid( { 0.425f, 0.38f, -0.24f }, { 0.085f, 0.085f, 0.085f }, lo, 5, look.m_skin, armR );
+    m.tube( { 0.42f, 0.22f, -0.2f }, { 0.46f, 0.92f, -0.36f }, 0.03f, 0.034f, lo, look.m_shaft, armR );
+    m.box( { 0.46f, 0.96f, -0.37f }, { 0.12f, 0.085f, 0.19f }, look.m_hammer, armR, 0.03f );
+    m.ellipsoid( { 0.0f, 0.77f, -0.05f }, { 0.165f, 0.155f, 0.155f }, hi, lo, look.m_skin, head );
     m.ellipsoid( { 0.0f, 0.68f, -0.13f }, { 0.155f, 0.13f, 0.12f }, hi, lo, beard, head );
     if ( detail )
     {
         for ( int s : { -1, 1 } )
         {
             const float x = 0.062f * float( s );
-            m.ellipsoid( { x, 0.795f, -0.195f }, { 0.027f, 0.026f, 0.014f }, 7, 4, ColorS{ 255, 232, 130 }, head );
+            m.ellipsoid( { x, 0.795f, -0.195f }, { 0.027f, 0.026f, 0.014f }, 7, 4, look.m_eyes, head );
             m.ellipsoid( { x * 0.92f, 0.79f, -0.208f }, { 0.012f, 0.015f, 0.008f }, 5, 3, Eye, head );
             m.tube( { x * 0.3f, 0.812f, -0.207f }, { x * 1.8f, 0.86f, -0.18f }, 0.02f, 0.014f, 5, beard, head );
         }
-        m.ellipsoid( { 0.0f, 0.765f, -0.21f }, { 0.036f, 0.032f, 0.036f }, 7, 5, ColorS{ 222, 138, 104 }, head );
+        m.ellipsoid( { 0.0f, 0.765f, -0.21f }, { 0.036f, 0.032f, 0.036f }, 7, 5, look.m_nose, head );
     }
+    if ( !look.m_helmet ) return m;
     m.ellipsoid( { 0.0f, 0.825f, -0.03f }, { 0.205f, 0.18f, 0.2f }, hi, lo, Tint, head, 0.0f, 0.5f );
     m.ellipsoid( { 0.0f, 0.825f, -0.03f }, { 0.232f, 0.035f, 0.226f }, hi, 3, TintDark, head );
     for ( int s : { -1, 1 } )
@@ -523,19 +535,134 @@ MeshBuilder bruteMesh( int detail )
     return m;
 }
 
-MeshBuilder bossMesh()
+} // namespace
+
+MeshBuilder bruteMesh( int detail )
 {
-    // The brute once more, with a cloak, a crown of spikes and an iron chest.
-    MeshBuilder  m = bruteMesh( 1 );
-    const JointS head{ PART_HEAD, 0.66f, 0.0f };
-    const ColorS gold{ 255, 200, 70 };
-    for ( int k = 0; k < 7; k++ )
+    return brute( detail, {} );
+}
+
+MeshBuilder bossMesh( int kind )
+{
+    // The brute once more, each kind with its own skin, its own headgear and its own cloak.
+    LookS  look;
+    ColorS cloak{ 150, 26, 30 }, lining{ 70, 18, 24 }, chest = Iron, gem{ 255, 96, 70 };
+    if ( kind == 1 )
     {
-        const float a = Pi * ( 0.08f + 0.84f * float( k ) / 6.0f ) + Pi;
-        m.tube( { 0.16f * std::cos( a ), 0.93f, -0.03f + 0.16f * std::sin( a ) }, { 0.2f * std::cos( a ), 1.08f, -0.03f + 0.2f * std::sin( a ) }, 0.03f, 0.0f, 6, gold, head );
+        look.m_skin = { 176, 112, 66 };
+        look.m_hide = { 214, 160, 84 };
+        look.m_belt = { 112, 52, 34 };
+        look.m_legs = { 226, 196, 142 };
+        look.m_beard = { 52, 34, 28 };
+        look.m_nose = { 150, 88, 54 };
+        look.m_hammer = { 196, 148, 82 };
+        look.m_helmet = false;
+        cloak = { 222, 172, 92 };
+        lining = { 138, 66, 36 };
+        chest = { 208, 156, 60 };
+        gem = { 60, 200, 190 };
     }
-    m.ellipsoid( { 0.0f, 0.52f, -0.13f }, { 0.2f, 0.15f, 0.16f }, 14, 8, Iron );
-    m.ellipsoid( { 0.0f, 0.52f, -0.27f }, { 0.055f, 0.055f, 0.03f }, 10, 5, ColorS{ 255, 96, 70 } );
+    if ( kind == 2 )
+    {
+        look.m_skin = { 122, 178, 222 };
+        look.m_hide = { 232, 240, 248 };
+        look.m_belt = { 60, 92, 140 };
+        look.m_legs = { 70, 108, 160 };
+        look.m_beard = { 246, 250, 255 };
+        look.m_eyes = { 210, 250, 255 };
+        look.m_nose = { 92, 146, 206 };
+        look.m_shaft = { 96, 130, 170 };
+        look.m_hammer = { 168, 226, 250 };
+        look.m_helmet = false;
+        cloak = { 226, 236, 248 };
+        lining = { 74, 120, 180 };
+        chest = { 44, 92, 168 };
+        gem = { 150, 244, 255 };
+    }
+    if ( kind == 3 )
+    {
+        look.m_skin = { 66, 52, 52 };
+        look.m_hide = { 44, 36, 38 };
+        look.m_belt = { 255, 120, 24 };
+        look.m_legs = { 52, 42, 42 };
+        look.m_beard = { 255, 138, 26 };
+        look.m_eyes = { 255, 236, 120 };
+        look.m_nose = { 92, 64, 58 };
+        look.m_shaft = { 40, 34, 36 };
+        look.m_hammer = { 255, 104, 20 };
+        look.m_helmet = false;
+        cloak = { 214, 62, 16 };
+        lining = { 60, 24, 22 };
+        chest = { 58, 50, 54 };
+        gem = { 255, 214, 70 };
+    }
+    MeshBuilder  m = brute( 1, look );
+    const JointS head{ PART_HEAD, 0.66f, 0.0f }, armL{ PART_ARM_L, 0.6f, 0.0f }, armR{ PART_ARM_R, 0.6f, 0.0f };
+    if ( kind == 0 )
+    {
+        const ColorS gold{ 255, 200, 70 };
+        for ( int k = 0; k < 7; k++ )
+        {
+            const float a = Pi * ( 0.08f + 0.84f * float( k ) / 6.0f ) + Pi;
+            m.tube( { 0.16f * std::cos( a ), 0.93f, -0.03f + 0.16f * std::sin( a ) }, { 0.2f * std::cos( a ), 1.08f, -0.03f + 0.2f * std::sin( a ) }, 0.03f, 0.0f, 6, gold, head );
+        }
+    }
+    if ( kind == 1 )
+    {
+        // A turban of three rolls with a jewel, its end down the neck.
+        const ColorS cloth{ 244, 232, 206 }, fold{ 214, 190, 148 };
+        m.ellipsoid( { 0.0f, 0.86f, -0.02f }, { 0.215f, 0.085f, 0.21f }, 16, 7, cloth, head );
+        m.ellipsoid( { 0.015f, 0.93f, -0.01f }, { 0.195f, 0.08f, 0.19f }, 16, 7, fold, head );
+        m.ellipsoid( { -0.01f, 0.99f, 0.0f }, { 0.145f, 0.075f, 0.145f }, 14, 7, cloth, head );
+        m.ellipsoid( { 0.0f, 0.9f, -0.225f }, { 0.04f, 0.05f, 0.03f }, 9, 6, gem, head );
+        m.tube( { 0.0f, 1.0f, -0.17f }, { 0.0f, 1.2f, -0.12f }, 0.02f, 0.045f, 6, ColorS{ 236, 84, 54 }, head );
+        m.tube( { 0.1f, 0.84f, 0.17f }, { 0.13f, 0.6f, 0.25f }, 0.05f, 0.03f, 7, fold, head );
+    }
+    if ( kind == 2 )
+    {
+        // Icicles for a crown, and more of them on the shoulders and the hammer.
+        const ColorS ice{ 190, 236, 255 }, deep{ 110, 190, 240 };
+        m.ellipsoid( { 0.0f, 0.83f, 0.0f }, { 0.185f, 0.14f, 0.18f }, 14, 7, ColorS{ 246, 250, 255 }, head, 0.0f, 0.55f );
+        for ( int k = 0; k < 9; k++ )
+        {
+            const float a = 2.0f * Pi * float( k ) / 9.0f, h = k % 2 ? 0.17f : 0.3f;
+            m.tube( { 0.14f * std::cos( a ), 0.86f, -0.02f + 0.14f * std::sin( a ) }, { 0.21f * std::cos( a ), 0.9f + h, -0.02f + 0.21f * std::sin( a ) }, 0.045f, 0.0f, 5, k % 2 ? deep : ice, head );
+        }
+        for ( int s : { -1, 1 } )
+        {
+            for ( int k = 0; k < 4; k++ )
+            {
+                const float u = float( k ) / 3.0f - 0.5f, x = float( s );
+                m.tube( { ( 0.3f + 0.05f * std::fabs( u ) ) * x, 0.68f, 0.16f * u }, { ( 0.38f + 0.06f * float( k % 2 ) ) * x, 0.86f - 0.1f * std::fabs( u ), 0.24f * u }, 0.042f, 0.0f, 5, k % 2 ? deep : ice, s < 0 ? armL : armR );
+            }
+            m.tube( { 0.46f, 0.96f, -0.37f + 0.17f * float( s ) }, { 0.46f, 0.98f, -0.37f + 0.34f * float( s ) }, 0.075f, 0.0f, 5, deep, armR );
+        }
+    }
+    if ( kind == 3 )
+    {
+        // Flames for hair and glowing cracks in the slag of his skin.
+        const ColorS hot{ 255, 222, 80 }, warm{ 255, 122, 20 }, red{ 226, 52, 14 };
+        for ( int k = 0; k < 13; k++ )
+        {
+            const float a = 2.4f * float( k ), d = 0.045f * std::sqrt( float( k ) ), h = 0.34f - 0.55f * d - 0.05f * float( k % 3 );
+            m.tube( { d * std::cos( a ), 0.86f, 0.01f + d * std::sin( a ) }, { 1.35f * d * std::cos( a ), 0.9f + h, 0.06f + 1.35f * d * std::sin( a ) }, 0.062f, 0.0f, 6, k % 3 == 0 ? hot : k % 3 == 1 ? warm : red, head );
+        }
+        for ( int k = 0; k < 7; k++ )
+        {
+            const float a = -2.6f + 0.6f * float( k ), y = 0.42f + 0.05f * float( k * 5 % 4 );
+            m.tube( { 0.29f * std::cos( a ), y, 0.235f * std::sin( a ) }, { 0.305f * std::cos( a + 0.22f ), y + 0.11f, 0.245f * std::sin( a + 0.22f ) }, 0.02f, 0.008f, 5, k % 2 ? warm : hot );
+        }
+        for ( int s : { -1, 1 } )
+        {
+            for ( int k = 0; k < 3; k++ )
+            {
+                const float x = float( s );
+                m.tube( { ( 0.27f + 0.05f * float( k ) ) * x, 0.69f, 0.07f - 0.07f * float( k ) }, { ( 0.33f + 0.05f * float( k ) ) * x, 0.85f - 0.03f * float( k ), 0.08f - 0.07f * float( k ) }, 0.045f, 0.0f, 5, k == 1 ? hot : warm, s < 0 ? armL : armR );
+            }
+        }
+    }
+    m.ellipsoid( { 0.0f, 0.52f, -0.13f }, { 0.2f, 0.15f, 0.16f }, 14, 8, chest );
+    m.ellipsoid( { 0.0f, 0.52f, -0.27f }, { 0.055f, 0.055f, 0.03f }, 10, 5, gem );
     // The cloak hangs from the shoulders behind him.
     const int cols = 8, rows = 6;
     for ( int side = 0; side < 2; side++ )
@@ -550,8 +677,8 @@ MeshBuilder bossMesh()
             for ( int j = 0; j < rows; j++ )
             {
                 const JointS cloth{ PART_CLOTH, 0.68f, 0.2f };
-                if ( side ) m.quad( at( i, j ), at( i, j + 1 ), at( i + 1, j + 1 ), at( i + 1, j ), ColorS{ 150, 26, 30 }, cloth );
-                else m.quad( at( i, j ), at( i + 1, j ), at( i + 1, j + 1 ), at( i, j + 1 ), ColorS{ 70, 18, 24 }, cloth );
+                if ( side ) m.quad( at( i, j ), at( i, j + 1 ), at( i + 1, j + 1 ), at( i + 1, j ), cloak, cloth );
+                else m.quad( at( i, j ), at( i + 1, j ), at( i + 1, j + 1 ), at( i, j + 1 ), lining, cloth );
             }
         }
     }
@@ -575,15 +702,66 @@ MeshBuilder gateMesh( float half )
     return m;
 }
 
-MeshBuilder rockMesh()
+MeshBuilder rockMesh( int kind )
 {
     // Rough lumps with few corners.
+    static const ColorS Tone[4][4] = { { { 128, 116, 104 }, { 112, 102, 94 }, { 142, 130, 116 }, { 104, 96, 90 } },
+                                       { { 206, 158, 92 }, { 186, 138, 78 }, { 222, 178, 112 }, { 168, 122, 68 } },
+                                       { { 214, 240, 255 }, { 160, 214, 246 }, { 240, 250, 255 }, { 128, 192, 236 } },
+                                       { { 62, 48, 46 }, { 255, 128, 24 }, { 80, 58, 52 }, { 255, 196, 60 } } };
+    const ColorS *tone = Tone[kind & 3];
+    MeshBuilder   m;
+    const JointS  still{ PART_STILL };
+    m.ellipsoid( { 0.0f, 0.0f, 0.0f }, { 0.95f, 0.8f, 0.88f }, 7, 5, tone[0], still );
+    m.ellipsoid( { 0.38f, 0.22f, 0.25f }, { 0.6f, 0.58f, 0.62f }, 6, 4, tone[1], still );
+    m.ellipsoid( { -0.42f, -0.12f, -0.2f }, { 0.58f, 0.62f, 0.6f }, 6, 4, tone[2], still );
+    m.ellipsoid( { 0.1f, -0.4f, 0.35f }, { 0.5f, 0.45f, 0.5f }, 5, 4, tone[3], still );
+    if ( kind == 2 )
+    {
+        for ( int k = 0; k < 9; k++ )
+        {
+            const float y = 1.0f - 2.0f * ( float( k ) + 0.5f ) / 9.0f, r = std::sqrt( 1.0f - y * y ), a = 2.4f * float( k );
+            m.tube( { 0.5f * r * std::cos( a ), 0.5f * y, 0.5f * r * std::sin( a ) }, { 1.35f * r * std::cos( a ), 1.35f * y, 1.35f * r * std::sin( a ) }, 0.26f, 0.0f, 5, tone[k % 2 ? 1 : 3], still );
+        }
+    }
+    return m;
+}
+
+MeshBuilder moundMesh()
+{
+    // One large heap with smaller ones around its foot.
     MeshBuilder  m;
     const JointS still{ PART_STILL };
-    m.ellipsoid( { 0.0f, 0.0f, 0.0f }, { 0.95f, 0.8f, 0.88f }, 7, 5, ColorS{ 128, 116, 104 }, still );
-    m.ellipsoid( { 0.38f, 0.22f, 0.25f }, { 0.6f, 0.58f, 0.62f }, 6, 4, ColorS{ 112, 102, 94 }, still );
-    m.ellipsoid( { -0.42f, -0.12f, -0.2f }, { 0.58f, 0.62f, 0.6f }, 6, 4, ColorS{ 142, 130, 116 }, still );
-    m.ellipsoid( { 0.1f, -0.4f, 0.35f }, { 0.5f, 0.45f, 0.5f }, 5, 4, ColorS{ 104, 96, 90 }, still );
+    m.ellipsoid( { 0.0f, 0.0f, 0.0f }, { 1.9f, 0.85f, 1.7f }, 18, 9, Tint, still, 0.0f, 0.55f );
+    for ( int k = 0; k < 9; k++ )
+    {
+        const float a = 2.0f * Pi * float( k ) / 9.0f, r = 1.55f + 0.25f * float( k % 3 ), s = 0.55f + 0.14f * float( k * 7 % 4 );
+        m.ellipsoid( { r * std::cos( a ), 0.0f, 0.9f * r * std::sin( a ) }, { s, 0.62f * s, s }, 9, 6, k % 2 ? TintDark : Tint, still, 0.0f, 0.6f );
+    }
+    return m;
+}
+
+MeshBuilder iceMesh( float half )
+{
+    // Splinters up from the ground and down from the frame; the number between them stays readable.
+    MeshBuilder  m;
+    const JointS still{ PART_STILL };
+    const ColorS pale{ 214, 242, 255 }, clear{ 150, 214, 250 }, deep{ 96, 172, 232 };
+    const int    n = int( 9.0f * half );
+    for ( int k = 0; k < n; k++ )
+    {
+        const float  u = ( float( k ) + 0.5f ) / float( n ), x = half * ( 2.0f * u - 1.0f ), odd = float( k * 13 % 7 ) / 6.0f, edge = std::fabs( 2.0f * u - 1.0f );
+        const float  up = 0.42f + 0.34f * odd + 0.75f * edge * edge, tilt = 0.12f * ( float( k * 5 % 9 ) / 4.0f - 1.0f );
+        const ColorS c = k % 3 == 0 ? pale : k % 3 == 1 ? clear : deep;
+        m.tube( { x, 0.0f, 0.16f }, { x + tilt, up, 0.2f + 0.1f * odd }, 0.17f, 0.0f, 5, c, still );
+        m.tube( { x, 1.66f, 0.12f }, { x - 0.5f * tilt, 1.28f - 0.22f * odd, 0.16f }, 0.12f, 0.0f, 5, k % 2 ? pale : clear, still );
+    }
+    m.ellipsoid( { 0.0f, 1.68f, 0.0f }, { half + 0.08f, 0.13f, 0.2f }, 18, 7, ColorS{ 246, 251, 255 }, still );
+    for ( int s : { -1, 1 } )
+    {
+        m.ellipsoid( { ( half - 0.05f ) * float( s ), 0.1f, 0.08f }, { 0.38f, 0.24f, 0.34f }, 10, 6, ColorS{ 240, 248, 255 }, still );
+        m.tube( { half * float( s ), 0.1f, 0.05f }, { ( half + 0.05f ) * float( s ), 1.5f, 0.12f }, 0.17f, 0.07f, 6, clear, still );
+    }
     return m;
 }
 
