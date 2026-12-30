@@ -183,6 +183,19 @@ void Audio::init( const std::string &musicDir )
     add( SoundE::BACK, tune( { { 0.0f, 76 }, { 0.05f, 69 } }, 0.35f, 0.07f, 0.2f, 0.3f ), 2, 0.05f );
     add( SoundE::STAR, tune( { { 0.0f, 84 }, { 0.04f, 91 }, { 0.08f, 96 } }, 0.9f, 0.2f, 0.2f, 0.5f ), 3, 0.1f );
     add( SoundE::PROMOTE, tune( { { 0.0f, 74 }, { 0.06f, 81 } }, 0.5f, 0.09f, 0.4f, 0.4f ), 3, 0.12f );
+    {
+        // A heavy stone through the air: noise whose colour rises and falls.
+        Maker m( 0.9f, 21 );
+        m.hiss( 0, 150, 700, 0.25f, 0.3f, 1.0f ).hiss( 0.1f, 500, 1500, 0.2f, 0.2f, 0.6f );
+        add( SoundE::THROW, m.done( 0.45f, 0.2f ), 2, 0.2f );
+    }
+    add( SoundE::CRACK, Maker( 0.35f, 22 ).hiss( 0, 500, 4500, 0.0005f, 0.03f, 1.4f ).tone( 0, 480, 160, 0.03f, 0.05f, 0.7f, 0.5f ).hiss( 0.03f, 900, 3500, 0.001f, 0.04f, 0.8f ).tone( 0.01f, 1460, 1460, 1, 0.05f, 0.25f ).done( 0.5f, 0.05f ), 5, 0.05f );
+    add( SoundE::SNIPE, Maker( 0.7f, 23 ).hiss( 0, 900, 7000, 0.0004f, 0.018f, 1.6f ).tone( 0, 900, 120, 0.02f, 0.05f, 0.9f, 0.5f ).drive( 1.8f ).hiss( 0.03f, 300, 1800, 0.004f, 0.16f, 0.35f ).done( 0.6f, 0.2f ), 4, 0.08f );
+    add( SoundE::FLAME, Maker( 0.42f, 24 ).hiss( 0, 160, 1100, 0.08f, 0.16f, 1.0f ).hiss( 0, 900, 2600, 0.06f, 0.12f, 0.3f ).done( 0.32f, 0.14f ), 5, 0.13f );
+    add( SoundE::HEAL, tune( { { 0.0f, 79 }, { 0.07f, 83 }, { 0.14f, 86 } }, 0.8f, 0.2f, 0.05f, 0.35f ), 2, 0.5f );
+    add( SoundE::WAVE, tune( { { 0.0f, 67 }, { 0.1f, 74 }, { 0.2f, 79 }, { 0.2f, 71 } }, 1.4f, 0.32f, 0.4f, 0.6f ), 1, 0.5f );
+    add( SoundE::CARD, tune( { { 0.0f, 72 }, { 0.05f, 79 }, { 0.1f, 88 } }, 0.8f, 0.2f, 0.15f, 0.45f ), 2, 0.1f );
+    add( SoundE::ALARM, tune( { { 0.0f, 70 }, { 0.14f, 76 }, { 0.28f, 70 }, { 0.42f, 76 } }, 0.8f, 0.09f, 0.8f, 0.4f ), 1, 2.0f );
 
     // The crowd's march: many feet, a murmur below; the end flows into the beginning.
     {
@@ -272,13 +285,14 @@ void Audio::take( const World &world )
             }
             break;
         case EventE::KILL:
-            if ( e.m_value >= 8 ) play( SoundE::BRUTE, 0.8f * far, wobble( count ), e.m_x );
-            else if ( pops++ < 3 ) play( SoundE::POP, 0.5f * far, wobble( count * 3 ) * ( 1.12f - 0.12f * float( e.m_value ) ), e.m_x );
+            if ( EnemyE( e.m_value / 8 ) == EnemyE::BRUTE ) play( SoundE::BRUTE, 0.8f * far, wobble( count ), e.m_x );
+            else if ( pops++ < 3 ) play( SoundE::POP, 0.5f * far, wobble( count * 3 ) * ( 1.12f - 0.1f * float( e.m_value % 8 ) ), e.m_x );
             break;
         case EventE::LOSS: play( SoundE::THUD, 0.7f, wobble( count ), e.m_x ); break;
         case EventE::GATE:
             if ( e.m_value < 0 ) play( SoundE::BAD_GATE, 0.9f, 1.0f, e.m_x );
             else if ( e.m_kind == GateE::RAPID ) play( SoundE::RAPID, 0.9f );
+            else if ( e.m_kind >= GateE::SNIPER ) play( SoundE::PROMOTE, 0.9f, 0.8f, e.m_x );
             else
             {
                 // One gate after the other climbs a pentatonic scale.
@@ -286,7 +300,7 @@ void Audio::take( const World &world )
                 m_streak = m_streakTime > 0.0f ? m_streak + 1 : 0;
                 m_streakTime = 1.1f;
                 const float pitch = std::pow( 2.0f, float( Scale[std::min( m_streak, 9 )] ) / 12.0f );
-                const bool  big = e.m_x > 0.0f || e.m_kind == GateE::TIMES;
+                const bool  big = e.m_x > 0.0f || e.m_kind == GateE::TIMES || e.m_kind == GateE::PERCENT;
                 play( big ? SoundE::BIG_GATE : SoundE::DING, 0.75f, big ? std::min( pitch, 2.0f ) : 0.8f * pitch, e.m_x );
             }
             break;
@@ -300,11 +314,29 @@ void Audio::take( const World &world )
         case EventE::BOSS_HIT: play( SoundE::CLANK, 0.35f, 0.6f * wobble( count ), e.m_x ); break;
         case EventE::BOSS_STOMP: play( SoundE::STOMP, 1.0f, 1.0f, e.m_x ); break;
         case EventE::BOSS_DEAD: play( SoundE::BREAK, 1.0f, 0.7f, e.m_x ); break;
+        case EventE::BOSS_THROW: play( SoundE::THROW, 0.9f, 1.0f, e.m_x ); break;
+        case EventE::ROCK: play( SoundE::STOMP, 0.9f, 1.25f, e.m_x ); break;
+        case EventE::SHIELD_HIT: play( SoundE::CLANK, 0.32f * far, 1.35f * wobble( count ), e.m_x ); break;
+        case EventE::SHIELD_BREAK: play( SoundE::CRACK, 0.6f * far, wobble( count ), e.m_x ); break;
+        case EventE::BARREL: play( SoundE::BREAK, 0.7f * far, 1.3f * wobble( count ), e.m_x ); break;
+        case EventE::SNIPE: play( SoundE::SNIPE, 0.6f, wobble( count ), e.m_x ); break;
+        case EventE::FLAME: play( SoundE::FLAME, 0.5f, wobble( count ), e.m_x ); break;
+        case EventE::HEAL: play( SoundE::HEAL, 0.45f, 1.0f, e.m_x ); break;
+        case EventE::WAVE: play( SoundE::WAVE, 0.8f ); break;
+        case EventE::RETURN: play( SoundE::PROMOTE, 0.9f, 0.6f, e.m_x ); break;
         case EventE::WIN: play( SoundE::WIN, 0.9f ); break;
         case EventE::LOSE: play( SoundE::LOSE, 0.9f ); break;
         default: break;
         }
     }
+}
+
+void Audio::warn( const World &world )
+{
+    // Runners on their way down a channel: once per group.
+    const bool near = world.state() == StateE::RUNNING && world.flank() < 48.0f;
+    if ( near && !m_warned ) play( SoundE::ALARM, 0.7f );
+    m_warned = near;
 }
 
 void Audio::update( float dt, float crowd )
@@ -347,7 +379,7 @@ void Audio::update( float dt, float crowd )
 void Audio::write( const std::string &dir )
 {
     static const char *const Names[] = { "shot", "minigun", "cannon", "pop", "brute", "ding", "big_gate", "bad_gate", "rapid", "clank", "break", "boom", "whistle", "ready",
-                                         "thud", "stomp", "door", "horn", "win", "lose", "move", "ok", "back", "star", "promote", "march" };
+                                         "thud", "stomp", "door", "horn", "win", "lose", "move", "ok", "back", "star", "promote", "throw", "crack", "snipe", "flame", "heal", "wave", "card", "alarm", "march" };
     for ( size_t i = 0; i < m_raw.size() && i < sizeof( Names ) / sizeof( Names[0] ); i++ )
     {
         std::vector<short> pcm;

@@ -18,7 +18,7 @@ namespace headcount
 enum class SoundE
 {
     SHOT, MINIGUN, CANNON, POP, BRUTE, DING, BIG_GATE, BAD_GATE, RAPID, CLANK, BREAK, BOOM, WHISTLE, READY, THUD, STOMP, DOOR,
-    HORN, WIN, LOSE, MOVE, OK, BACK, STAR, PROMOTE, COUNT
+    HORN, WIN, LOSE, MOVE, OK, BACK, STAR, PROMOTE, THROW, CRACK, SNIPE, FLAME, HEAL, WAVE, CARD, ALARM, COUNT
 };
 
 /// What the music does.
@@ -45,6 +45,9 @@ public:
 
     /// Turns what happened in the world into sound. @param[in] world its events are only read
     void take( const World &world );
+
+    /// Sounds the alarm when runners break out. @param[in] world the game
+    void warn( const World &world );
 
     /// The piece to play; the change is a soft one.
     /// @return the piece that is running and has moved on, "none" else
@@ -78,6 +81,7 @@ private:
     float                           m_fade = 0.0f;
     int                             m_streak = 0;        ///< gates in a row: the ding climbs
     float                           m_streakTime = 0.0f;
+    bool                            m_warned = false;    ///< of the runners on their way
 };
 
 } // namespace headcount

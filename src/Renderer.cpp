@@ -35,8 +35,10 @@ struct Renderer::ThemeS
 namespace
 {
 
-const Vector3 TierColor[Tiers] = { { 0.86f, 0.12f, 0.09f }, { 0.98f, 0.46f, 0.06f }, { 0.2f, 0.16f, 0.26f }, { 1.0f, 0.78f, 0.2f } };
-const Vector3 RankColor[Ranks] = { { 0.1f, 0.38f, 0.95f }, { 0.08f, 0.3f, 0.86f }, { 0.12f, 0.44f, 1.0f }, { 0.16f, 0.3f, 0.92f } };
+const Vector3 TierColor[Tiers] = { { 0.86f, 0.12f, 0.09f }, { 0.98f, 0.46f, 0.06f }, { 0.2f, 0.16f, 0.26f }, { 1.0f, 0.78f, 0.2f }, { 0.45f, 1.0f, 0.92f } };
+/// Blue for the first player, green for the second.
+const Vector3 RankColor[MaxPlayers][Ranks] = { { { 0.1f, 0.38f, 0.95f }, { 0.08f, 0.3f, 0.86f }, { 0.12f, 0.44f, 1.0f }, { 0.16f, 0.3f, 0.92f } },
+                                               { { 0.12f, 0.68f, 0.2f }, { 0.08f, 0.58f, 0.18f }, { 0.16f, 0.76f, 0.24f }, { 0.14f, 0.62f, 0.26f } } };
 constexpr float RankSize[Ranks] = { 0.98f, 1.12f, 1.36f, 1.95f };
 constexpr float WallTop = 13.0f, WallTopX = 13.4f;
 
@@ -61,6 +63,20 @@ std::string shortNumber( int n )
     if ( n < 100000 ) return std::to_string( n );
     if ( n < 1000000 ) return std::to_string( n / 1000 ) + "K";
     return std::to_string( n / 1000000 ) + "." + std::to_string( n / 100000 % 10 ) + "M";
+}
+
+/// Where the squads are together, for the camera.
+float middleOf( const World &world )
+{
+    float sum = 0.0f;
+    int   n = 0;
+    for ( int p = 0; p < world.players(); p++ )
+    {
+        if ( world.squad( p ).m_count <= 0 && n > 0 ) continue;
+        sum += world.squad( p ).m_x;
+        n++;
+    }
+    return n ? sum / float( n ) : 0.0f;
 }
 
 /// A cheap random number that belongs to an index.
@@ -326,7 +342,7 @@ void Renderer::buildSprites()
 void Renderer::buildGlyphs( const unsigned char *data, int size )
 {
     // Fat figures with a dark outline: the font's glyph drawn in a ring around itself, twice.
-    static const char Set[] = "0123456789+-x>K.M!";
+    static const char Set[] = "0123456789+-x>K.M!%";
     const int         cellW = 128, cellH = 170, columns = 8;
     int               codes[32] = {}, n = 0;
     for ( const char *c = Set; *c; c++ ) codes[n++] = *c;
@@ -372,10 +388,23 @@ bool Renderer::init( const unsigned char *font, int fontSize )
     if ( !m_figure || !m_shadowProgram || !m_canyon || !m_sky || !m_spriteProgram ) return false;
 
     for ( int r = 0; r < Ranks; r++ ) m_squad[r] = upload( squadMesh( r ) );
-    for ( int d = 0; d < 3; d++ ) m_crowd[d] = upload( crowdMesh( d ) );
-    for ( int d = 0; d < 2; d++ ) m_brute[d] = upload( bruteMesh( d ) );
+    for ( int t = 0; t < Trades; t++ ) m_trade[t] = upload( specialistMesh( t ) );
+    for ( int d = 0; d < 3; d++ )
+    {
+        m_crowd[d] = upload( crowdMesh( d ) );
+        m_shield[d] = upload( shieldMesh( d ) );
+    }
+    for ( int d = 0; d < 2; d++ )
+    {
+        m_brute[d] = upload( bruteMesh( d ) );
+        m_runner[d] = upload( runnerMesh( d ) );
+        m_carrier[d] = upload( carrierMesh( d ) );
+    }
     m_boss = upload( bossMesh() );
-    m_gate = upload( gateMesh() );
+    m_rock = upload( rockMesh() );
+    m_flag = upload( flagMesh() );
+    m_gate = upload( gateMesh( 1.86f ) );
+    m_halfGate = upload( gateMesh( 1.13f ) );
     m_barrier = upload( steelMesh( 4.2f, 2.1f ) );
     m_door = upload( steelMesh( 5.4f, 2.2f ) );
     m_banner = upload( bannerMesh() );
@@ -421,6 +450,7 @@ bool Renderer::init( const unsigned char *font, int fontSize )
     glBindVertexArray( 0 );
     glBindBuffer( GL_ARRAY_BUFFER, 0 );
     glGenFramebuffers( 1, &m_shadowFbo );
+    glGenQueries( 4, m_clocks );
     return true;
 }
 
@@ -428,14 +458,18 @@ bool Renderer::init( const unsigned char *font, int fontSize )
 
 void Renderer::placeCamera( const World &world, const Effects &effects, const ViewS &view )
 {
-    const float size = std::min( 6.6f, world.depth() );   // the largest armies march out of the picture
+    float depth = 0.0f;
+    for ( int p = 0; p < world.players(); p++ ) depth = std::max( depth, world.squad( p ).m_depth );
+    const float size = std::min( 6.6f, depth ) + ( world.players() > 1 ? 1.4f : 0.0f );   // the largest armies march out of the picture
+    const float middle = middleOf( world );
+    const float alone = world.squad().m_x;
     if ( !m_cameraSet )
     {
-        m_camX = world.squadX();
+        m_camX = middle;
         m_camSize = size;
         m_cameraSet = true;
     }
-    m_camX += ( world.squadX() - m_camX ) * ( 1.0f - std::exp( -5.0f * view.m_dt ) );
+    m_camX += ( middle - m_camX ) * ( 1.0f - std::exp( -5.0f * view.m_dt ) );
     m_camSize += ( size - m_camSize ) * ( 1.0f - std::exp( -1.5f * view.m_dt ) );
 
     // A deep squad pushes the camera back, so the last row stays in the picture.
@@ -450,8 +484,8 @@ void Renderer::placeCamera( const World &world, const Effects &effects, const Vi
     }
     if ( view.m_shot == 2 )   // the squad from the front
     {
-        eye = { world.squadX() + ( world.squadX() > 3.0f ? -2.6f : 2.6f ), 2.0f, -4.6f };
-        at = { world.squadX(), 0.55f, 0.4f };
+        eye = { alone + ( alone > 3.0f ? -2.6f : 2.6f ), 2.0f, -4.6f };
+        at = { alone, 0.55f, 0.4f };
     }
     if ( view.m_shot == 3 )   // the crowd's front
     {
@@ -473,6 +507,41 @@ void Renderer::placeCamera( const World &world, const Effects &effects, const Vi
         const BossS &b = world.bosses().front();
         eye = { b.m_x + 3.0f, 3.6f, -b.m_s + 9.5f };
         at = { b.m_x, 2.2f, -b.m_s };
+    }
+    if ( view.m_shot == 7 )   // the squad from behind
+    {
+        eye = { alone + 1.6f, 2.6f, 6.2f + world.squad().m_depth };
+        at = { alone, 0.6f, -2.0f };
+    }
+    if ( view.m_shot >= 8 && view.m_shot <= 10 )   // the nearest barrel, shield bearer or runner
+    {
+        const EnemyE  kind = view.m_shot == 8 ? EnemyE::BARREL : view.m_shot == 9 ? EnemyE::SHIELD : EnemyE::RUNNER;
+        const EnemyS *one = nullptr;
+        for ( const EnemyS &e : world.enemies() )
+        {
+            if ( e.m_s > 2.0f && e.m_kind == kind && ( kind != EnemyE::RUNNER || std::fabs( e.m_x ) > 6.0f ) && ( !one || e.m_s < one->m_s ) ) one = &e;
+        }
+        if ( one )
+        {
+            eye = { one->m_x + ( one->m_x > 0.0f ? -1.5f : 1.5f ), kind == EnemyE::RUNNER ? 4.4f : 1.9f, -one->m_s + ( kind == EnemyE::RUNNER ? 5.0f : 3.6f ) };
+            at = { one->m_x, 0.7f, -one->m_s };
+        }
+    }
+    if ( view.m_shot == 11 && !world.bosses().empty() )   // a giant
+    {
+        const BossS &b = world.bosses().front();
+        eye = { b.m_x + 6.0f, 3.4f, -b.m_s + 12.0f };
+        at = { b.m_x, 3.0f, -b.m_s };
+    }
+    if ( view.m_shot == 12 )   // the next gate with a specialist
+    {
+        for ( const GateS &g : world.left() )
+        {
+            if ( g.m_done || g.m_kind < GateE::SNIPER || g.m_s < 1.0f ) continue;
+            eye = { -ChannelX + 1.2f, 3.4f, -g.m_s + 4.2f };
+            at = { -ChannelX, 0.6f, -g.m_s };
+            break;
+        }
     }
     if ( view.m_shake && effects.m_shake > 0.0f )
     {
@@ -514,34 +583,50 @@ void Renderer::gather( const World &world, const Effects &effects, const ViewS &
     for ( auto &l : m_lists ) l.second.clear();
     m_sprites.clear();
     m_texts.clear();
-    const Vector3 right{ 1.0f, 0.0f, 0.0f }, up{ 0.0f, 1.0f, 0.0f };
 
     // The crowd in three levels of detail by the distance from the camera.
-    const float  near = view.m_graphics == 2 ? 27.0f : view.m_graphics == 1 ? 21.0f : 15.0f;
-    const float  mid = view.m_graphics == 2 ? 66.0f : view.m_graphics == 1 ? 46.0f : 34.0f;
-    auto        &close = m_lists[&m_crowd[2]], &middle = m_lists[&m_crowd[1]], &far = m_lists[&m_crowd[0]];
-    auto        &bruteNear = m_lists[&m_brute[1]], &bruteFar = m_lists[&m_brute[0]];
-    const float  pace = world.level().m_speed;
+    const float near = view.m_graphics == 2 ? 27.0f : view.m_graphics == 1 ? 21.0f : 15.0f;
+    const float mid = view.m_graphics == 2 ? 66.0f : view.m_graphics == 1 ? 46.0f : 34.0f;
+    std::vector<InstanceS> *lists[5][3];   // by kind and detail: 0 far, 1 middle, 2 near
+    for ( int d = 0; d < 3; d++ )
+    {
+        lists[int( EnemyE::PLAIN )][d] = &m_lists[&m_crowd[d]];
+        lists[int( EnemyE::BRUTE )][d] = &m_lists[&m_brute[d ? 1 : 0]];
+        lists[int( EnemyE::SHIELD )][d] = &m_lists[&m_shield[d]];
+        lists[int( EnemyE::RUNNER )][d] = &m_lists[&m_runner[d ? 1 : 0]];
+        lists[int( EnemyE::BARREL )][d] = &m_lists[&m_carrier[d ? 1 : 0]];
+    }
+    const float pace = world.level().m_speed;
+    int         sparks = 0;
     for ( const EnemyS &e : world.enemies() )
     {
         const float dist = -e.m_s < m_eye.z ? m_eye.z + e.m_s : 0.0f;
         if ( e.m_s > SpawnEdge + 6.0f || -e.m_s > m_eye.z - 0.5f ) continue;
         InstanceS     i;
         const Vector3 c = TierColor[e.m_tier];
+        const bool    brute = e.m_kind == EnemyE::BRUTE, runner = e.m_kind == EnemyE::RUNNER && e.m_s < 76.0f;
         i.m_x = e.m_x;
         i.m_y = groundAt( e.m_x );
         i.m_z = -e.m_s;
-        i.m_scale = e.m_brute ? 2.05f : 0.97f + 0.1f * ( e.m_pace - 0.93f ) / 0.16f;
-        i.m_yaw = std::atan2( -e.m_vx, -std::max( 0.6f, pace ) );
-        i.m_phase = e.m_brute ? 0.55f * e.m_phase : e.m_phase;
-        i.m_walk = 1.0f;
-        i.m_raise = e.m_fight > 0.0f ? 1.0f : e.m_s < 14.0f ? 0.55f : e.m_pace > 1.05f ? 0.35f : 0.0f;
+        i.m_scale = brute ? 2.05f : 0.97f + 0.1f * ( e.m_pace - 0.93f ) / 0.16f;
+        i.m_yaw = std::atan2( -e.m_vx, -std::max( 0.6f, runner ? 6.0f : pace ) );
+        i.m_phase = brute ? 0.55f * e.m_phase : e.m_phase;
+        i.m_walk = runner ? 1.35f : 1.0f;
+        i.m_raise = e.m_kind == EnemyE::SHIELD || runner ? 0.0f : e.m_fight > 0.0f ? 1.0f : e.m_s < 14.0f ? 0.55f : e.m_pace > 1.05f ? 0.35f : 0.0f;
         i.m_r = c.x;
         i.m_g = c.y;
         i.m_b = c.z;
-        i.m_flash = ( e.m_brute ? 0.16f : 0.5f ) * e.m_flash;
-        if ( e.m_brute ) ( dist < mid ? bruteNear : bruteFar ).push_back( i );
-        else ( dist < near ? close : dist < mid ? middle : far ).push_back( i );
+        i.m_flash = ( brute ? 0.16f : e.m_shield > 0 ? 0.22f : 0.5f ) * e.m_flash;
+        lists[int( e.m_kind )][dist < near ? 2 : dist < mid ? 1 : 0]->push_back( i );
+        if ( e.m_kind == EnemyE::BARREL && e.m_s < 90.0f && sparks++ < 60 )
+        {
+            // The fuse glows and spits.
+            const float   flicker = 0.7f + 0.3f * std::sin( 31.0f * view.m_time + e.m_phase * 3.0f );
+            const float   hot[4] = { 1.0f, 0.6f, 0.16f, 0.95f * flicker };
+            const Vector3 tip{ e.m_x + 0.15f, i.m_y + 1.72f, -e.m_s + 0.08f };
+            sprite( SPRITE_GLOW, tip, 0.42f + 0.12f * flicker, 0.0f, hot, 1.0f, false );
+            sprite( SPRITE_STAR, tip, 0.3f * flicker, 9.0f * view.m_time, hot, 1.0f, false );
+        }
     }
     for ( const BossS &b : world.bosses() )
     {
@@ -554,7 +639,20 @@ void Renderer::gather( const World &world, const Effects &effects, const ViewS &
         i.m_yaw = PI;
         i.m_phase = b.m_phase;
         i.m_walk = 0.8f;
-        i.m_raise = b.m_stomp > 0.0f ? b.m_stomp : 0.25f;
+        // Before a throw he holds the stone over his head.
+        const bool lifts = b.m_throw < 1.1f && b.m_s < 64.0f && b.m_s > 11.0f && world.state() == StateE::RUNNING;
+        const float lift = lifts ? std::min( 1.0f, ( 1.1f - b.m_throw ) * 3.0f ) : 0.0f;
+        i.m_raise = std::max( b.m_stomp > 0.0f ? b.m_stomp : 0.25f, 1.1f * lift );
+        if ( lifts )
+        {
+            InstanceS r;
+            r.m_x = b.m_x - 1.2f;
+            r.m_y = i.m_y + 1.2f + 4.4f * lift;
+            r.m_z = -b.m_s + 1.1f;
+            r.m_scale = 0.95f * lift;
+            r.m_yaw = b.m_x;
+            m_lists[&m_rock].push_back( r );
+        }
         i.m_r = 0.42f;
         i.m_g = 0.07f;
         i.m_b = 0.12f;
@@ -569,33 +667,29 @@ void Renderer::gather( const World &world, const Effects &effects, const ViewS &
         }
     }
 
-    // The squad.
-    const float lean = -0.02f * world.squadSpeed();
-    for ( const FigureS &f : world.figures() )
+    for ( const RockS &r : world.rocks() )
     {
-        InstanceS     i;
-        const Vector3 c = RankColor[f.m_rank];
-        i.m_x = f.m_x;
-        i.m_y = groundAt( f.m_x );
-        i.m_z = -f.m_s;
-        i.m_scale = RankSize[f.m_rank];
-        i.m_yaw = world.state() == StateE::WON ? PI + 0.4f * std::sin( f.m_phase * 0.2f ) : -0.02f * f.m_vx;
-        i.m_phase = f.m_phase;
-        i.m_walk = std::min( 1.0f, 0.16f * std::sqrt( f.m_vx * f.m_vx + f.m_vs * f.m_vs ) );
-        i.m_lean = lean;
-        i.m_recoil = f.m_recoil;
-        i.m_stretch = 0.32f * f.m_pop * std::sin( f.m_pop * 9.0f );
-        if ( world.state() == StateE::WON )
-        {
-            i.m_y += 0.28f * std::fabs( std::sin( 5.5f * view.m_time + f.m_phase ) );
-            i.m_recoil = -5.0f;   // the guns go up
-        }
-        i.m_r = c.x;
-        i.m_g = c.y;
-        i.m_b = c.z;
-        i.m_flash = 0.28f * f.m_pop;
-        m_lists[&m_squad[f.m_rank]].push_back( i );
+        // A high arc; where it comes down the ground shows a growing shadow and a red ring.
+        const float t = 1.0f - r.m_time / RockFlight;
+        InstanceS   i;
+        i.m_x = r.m_x0 + ( r.m_x - r.m_x0 ) * t;
+        i.m_z = -( r.m_s0 + ( r.m_s - r.m_s0 ) * t );
+        i.m_y = 5.0f * ( 1.0f - t ) + 0.8f * t + 22.0f * t * ( 1.0f - t );
+        i.m_scale = 1.15f;
+        i.m_yaw = r.m_x0 * 3.0f;
+        i.m_fall = 5.0f * t * RockFlight;
+        m_lists[&m_rock].push_back( i );
+        const float   ground = groundAt( r.m_x ), pulse = 0.75f + 0.25f * std::sin( 26.0f * view.m_time );
+        const float   dark[4] = { 0.0f, 0.0f, 0.0f, 0.25f + 0.5f * t };
+        const float   red[4] = { 1.0f, 0.12f, 0.06f, 0.95f * pulse }, fill[4] = { 1.0f, 0.1f, 0.05f, 0.28f };
+        const Vector3 spot{ r.m_x, ground + 0.05f, -r.m_s };
+        sprite( SPRITE_SHADE, spot, RockRadius * ( 0.35f + 0.75f * t ), 0.0f, dark, 0.0f, true );
+        sprite( SPRITE_SHADE, { spot.x, ground + 0.06f, spot.z }, 1.1f * RockRadius, 0.0f, fill, 0.5f, true );
+        sprite( SPRITE_RING, { spot.x, ground + 0.07f, spot.z }, 1.12f * RockRadius, 0.0f, red, 0.35f, true );
+        sprite( SPRITE_RING, { spot.x, ground + 0.08f, spot.z }, 1.12f * RockRadius * ( 1.9f - 0.9f * t ), 0.0f, red, 0.35f, true );
     }
+
+    gatherSquads( world, view );
 
     // The fallen tumble away.
     for ( const FallenS &f : effects.m_fallen )
@@ -611,7 +705,7 @@ void Renderer::gather( const World &world, const Effects &effects, const ViewS &
         const float sink = std::max( 0.0f, 1.0f - ( end - f.m_age ) / ( 0.3f * end ) );   // into the ground at last
         // Turned over backwards in the air, flat on the ground in the end.
         const float turn = std::min( f.m_age * std::fabs( f.m_spin ), 1.5f );
-        const Vector3 c = f.m_kind == 2 ? RankColor[0] : f.m_kind == 3 ? Vector3{ 0.42f, 0.07f, 0.12f } : TierColor[f.m_tier];
+        const Vector3 c = f.m_kind == 2 ? RankColor[f.m_tier][0] : f.m_kind == 3 ? Vector3{ 0.42f, 0.07f, 0.12f } : TierColor[f.m_tier];
         i.m_yaw = f.m_kind == 2 ? f.m_yaw : PI + f.m_yaw;
         i.m_fall = turn;
         i.m_scale = f.m_kind == 1 ? 2.05f : f.m_kind == 3 ? 4.7f : 0.98f;
@@ -620,64 +714,13 @@ void Renderer::gather( const World &world, const Effects &effects, const ViewS &
         i.m_g = c.y;
         i.m_b = c.z;
         i.m_flash = std::max( 0.0f, 0.7f - 7.0f * f.m_age );
-        const GpuMeshS *mesh = f.m_kind == 1 ? &m_brute[1] : f.m_kind == 2 ? &m_squad[0] : f.m_kind == 3 ? &m_boss : f.m_s + m_eye.z < near ? &m_crowd[2] : &m_crowd[1];
+        const GpuMeshS *mesh = f.m_kind == 1 ? &m_brute[1] : f.m_kind == 2 ? &m_squad[0] : f.m_kind == 3 ? &m_boss : f.m_kind == 4 ? &m_runner[1] : f.m_s + m_eye.z < near ? &m_crowd[2] : &m_crowd[1];
         m_lists[mesh].push_back( i );
     }
 
     // Gates, barriers, doors.
-    auto gate = [&]( const GateS &g, float x, bool rightSide )
-    {
-        if ( g.m_done || g.m_s > SpawnEdge ) return;
-        InstanceS i;
-        i.m_x = x + 0.05f * g.m_shake * std::sin( view.m_time * 80.0f );
-        i.m_y = -0.1f;
-        i.m_z = -g.m_s;
-        if ( g.m_maxHp > 0 )
-        {
-            i.m_flash = 0.12f * g.m_shake;
-            m_lists[&m_barrier].push_back( i );
-            const float color[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-            text3d( shortNumber( int( g.m_hp ) ), { i.m_x, 0.95f, i.m_z + 0.2f }, 1.5f, color, right, up );
-            return;
-        }
-        Vector3     c = rightSide ? Vector3{ 1.0f, 0.74f, 0.05f } : Vector3{ 0.05f, 0.42f, 1.0f };
-        std::string label = "+" + std::to_string( g.m_value );
-        switch ( g.m_kind )
-        {
-        case GateE::TIMES:
-            c = { 0.12f, 0.8f, 0.25f };
-            label = "x" + std::to_string( g.m_value );
-            break;
-        case GateE::MINUS:
-            c = { 0.95f, 0.1f, 0.08f };
-            label = "-" + std::to_string( g.m_value );
-            break;
-        case GateE::RAPID:
-            c = { 0.62f, 0.2f, 0.95f };
-            label = ">>>";
-            break;
-        case GateE::CHARGE:
-        {
-            const int worth = std::min( 25 * g.m_value, -10 * g.m_value + int( g.m_hits / 12.0f * float( g.m_value ) ) );
-            c = worth < 0 ? Vector3{ 0.85f, 0.25f, 0.2f } : Vector3{ 0.05f, 0.78f, 0.8f };
-            label = ( worth >= 0 ? "+" : "" ) + std::to_string( worth );
-            break;
-        }
-        default: break;
-        }
-        const float gone = std::min( 1.0f, std::max( 0.0f, ( g.m_s + 7.0f ) / 5.0f ) );   // passed by: folds up behind the squad
-        i.m_r = c.x;
-        i.m_g = c.y;
-        i.m_b = c.z;
-        i.m_scale = gone;
-        i.m_flash = 0.35f * g.m_shake;
-        if ( gone < 0.02f ) return;
-        m_lists[&m_gate].push_back( i );
-        const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-        text3d( label, { i.m_x, -0.1f + 0.92f * gone, i.m_z + 0.09f }, 1.5f * gone, white, right, up );
-    };
-    for ( const GateS &g : world.left() ) gate( g, -ChannelX, false );
-    for ( const GateS &g : world.right() ) gate( g, ChannelX, true );
+    for ( const GateS &g : world.left() ) gate( g, -1.0f, view );
+    for ( const GateS &g : world.right() ) gate( g, 1.0f, view );
     if ( world.doors().m_present )
     {
         for ( int s : { -1, 1 } )
@@ -742,13 +785,157 @@ void Renderer::gather( const World &world, const Effects &effects, const ViewS &
         const float color[4] = { r.m_r, r.m_g, r.m_b, a };
         text3d( r.m_text, { r.m_x, r.m_y, -r.m_s }, 1.15f * r.m_size * pop, color, m_right, m_up );
     }
-    if ( view.m_numbers && world.count() > 0 && world.state() == StateE::RUNNING )
+    // Beams of the sharpshooters.
+    for ( const BeamS &b : effects.m_beams )
     {
-        float top = 1.0f;
-        for ( const FigureS &f : world.figures() ) top = std::max( top, RankSize[f.m_rank] * ( f.m_rank >= 2 ? 1.1f : 1.0f ) );
-        const float color[4] = { 0.75f, 0.9f, 1.0f, 1.0f };
-        text3d( std::to_string( world.count() ), { world.squadX(), top + 0.85f, 0.4f }, 1.25f, color, m_right, m_up );
+        const float k = 1.0f - b.m_age / 0.22f;
+        const float outer[4] = { 0.5f, 0.95f, 1.0f, 0.75f * k }, inner[4] = { 1.0f, 1.0f, 1.0f, k };
+        streak( { b.m_x0, 0.72f, -b.m_s0 }, { b.m_x1, 0.55f, -b.m_s1 }, 0.13f * ( 0.4f + 0.6f * k ), outer );
+        streak( { b.m_x0, 0.72f, -b.m_s0 }, { b.m_x1, 0.55f, -b.m_s1 }, 0.045f, inner );
     }
+    if ( !view.m_numbers || world.state() != StateE::RUNNING ) return;
+    for ( int p = 0; p < world.players(); p++ )
+    {
+        const SquadS &q = world.squad( p );
+        const float   color[2][4] = { { 0.75f, 0.9f, 1.0f, 1.0f }, { 0.76f, 1.0f, 0.76f, 1.0f } };
+        if ( q.m_count <= 0 )
+        {
+            // Beaten: a flag where it comes back, what is saved for it and the seconds until then.
+            const std::string text = q.m_down > 0.0f ? std::to_string( int( std::ceil( q.m_down ) ) ) : "+" + std::to_string( q.m_reserve );
+            text3d( text, { q.m_x, 3.0f, 0.4f }, 1.1f, color[p], m_right, m_up );
+            continue;
+        }
+        float top = 1.0f;
+        for ( const FigureS &f : q.m_figures ) top = std::max( top, RankSize[f.m_rank] * ( f.m_rank >= 2 ? 1.1f : 1.0f ) );
+        text3d( std::to_string( q.m_count ), { q.m_x, top + 0.85f, 0.4f }, world.players() > 1 ? 1.1f : 1.25f, color[p], m_right, m_up );
+    }
+}
+
+void Renderer::gatherSquads( const World &world, const ViewS &view )
+{
+    const bool won = world.state() == StateE::WON;
+    for ( int p = 0; p < world.players(); p++ )
+    {
+        const SquadS &q = world.squad( p );
+        const float   lean = -0.02f * q.m_v;
+        if ( q.m_count <= 0 && world.players() > 1 && world.state() == StateE::RUNNING )
+        {
+            InstanceS i;
+            i.m_x = q.m_x;
+            i.m_y = groundAt( q.m_x );
+            i.m_yaw = 0.3f * std::sin( 2.0f * view.m_time );
+            i.m_r = RankColor[p][0].x;
+            i.m_g = RankColor[p][0].y;
+            i.m_b = RankColor[p][0].z;
+            m_lists[&m_flag].push_back( i );
+        }
+        auto put = [&]( const FigureS &f, const GpuMeshS *mesh, float size, Vector3 c )
+        {
+            InstanceS i;
+            i.m_x = f.m_x;
+            i.m_y = groundAt( f.m_x );
+            i.m_z = -f.m_s;
+            i.m_scale = size;
+            i.m_yaw = won ? PI + 0.4f * std::sin( f.m_phase * 0.2f ) : -0.02f * f.m_vx;
+            i.m_phase = f.m_phase;
+            i.m_walk = std::min( 1.0f, 0.16f * std::sqrt( f.m_vx * f.m_vx + f.m_vs * f.m_vs ) );
+            i.m_lean = lean;
+            i.m_recoil = f.m_recoil;
+            i.m_stretch = 0.32f * f.m_pop * std::sin( f.m_pop * 9.0f );
+            if ( won )
+            {
+                i.m_y += 0.28f * std::fabs( std::sin( 5.5f * view.m_time + f.m_phase ) );
+                i.m_recoil = -5.0f;   // the guns go up
+            }
+            i.m_r = c.x;
+            i.m_g = c.y;
+            i.m_b = c.z;
+            i.m_flash = 0.28f * f.m_pop;
+            m_lists[mesh].push_back( i );
+        };
+        for ( const FigureS &f : q.m_figures ) put( f, &m_squad[f.m_rank], RankSize[f.m_rank], RankColor[p][f.m_rank] );
+        // The specialists are a head taller, so one finds them beside the armoured ones.
+        for ( const FigureS &f : q.m_specialists ) put( f, &m_trade[f.m_rank], 1.3f, RankColor[p][0] );
+    }
+}
+
+void Renderer::gate( const GateS &g, float side, const ViewS &view )
+{
+    if ( g.m_done || g.m_s > SpawnEdge ) return;
+    const Vector3 right{ 1.0f, 0.0f, 0.0f }, up{ 0.0f, 1.0f, 0.0f };
+    const float   white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    const float   x = side * ( g.m_half == 0 ? ChannelX : g.m_half == 1 ? PairOuterX : PairInnerX );
+    InstanceS     i;
+    i.m_x = x + 0.05f * g.m_shake * std::sin( view.m_time * 80.0f );
+    i.m_y = -0.1f;
+    i.m_z = -g.m_s;
+    if ( g.m_maxHp > 0 )
+    {
+        i.m_flash = 0.12f * g.m_shake;
+        m_lists[&m_barrier].push_back( i );
+        text3d( shortNumber( g.m_hp ), { i.m_x, 0.95f, i.m_z + 0.2f }, 1.5f, white, right, up );
+        return;
+    }
+    Vector3     c = side > 0.0f ? Vector3{ 1.0f, 0.74f, 0.05f } : Vector3{ 0.05f, 0.42f, 1.0f };
+    std::string label = "+" + shortNumber( g.m_value );
+    int         trade = -1;
+    switch ( g.m_kind )
+    {
+    case GateE::TIMES:
+        c = { 0.12f, 0.8f, 0.25f };
+        label = "x" + std::to_string( g.m_value );
+        break;
+    case GateE::PERCENT:
+        c = { 0.12f, 0.8f, 0.25f };
+        label = "+" + std::to_string( g.m_value ) + "%";
+        break;
+    case GateE::MINUS:
+        c = { 0.95f, 0.1f, 0.08f };
+        label = "-" + shortNumber( g.m_value );
+        break;
+    case GateE::RAPID:
+        c = { 0.62f, 0.2f, 0.95f };
+        label = ">>>";
+        break;
+    case GateE::CHARGE:
+    {
+        const int worth = std::min( 25 * g.m_value, -10 * g.m_value + int( g.m_hits / 12.0f * float( g.m_value ) ) );
+        c = worth < 0 ? Vector3{ 0.85f, 0.25f, 0.2f } : Vector3{ 0.05f, 0.78f, 0.8f };
+        label = ( worth >= 0 ? "+" : "" ) + std::to_string( worth );
+        break;
+    }
+    case GateE::SNIPER:
+    case GateE::FLAMER:
+    case GateE::MEDIC:
+        c = { 0.8f, 0.86f, 0.95f };
+        trade = int( g.m_kind ) - int( GateE::SNIPER );
+        break;
+    default: break;
+    }
+    const float gone = std::min( 1.0f, std::max( 0.0f, ( g.m_s + 7.0f ) / 5.0f ) );   // passed by: folds up behind the squad
+    if ( gone < 0.02f ) return;
+    i.m_r = c.x;
+    i.m_g = c.y;
+    i.m_b = c.z;
+    i.m_scale = gone;
+    i.m_flash = 0.35f * g.m_shake;
+    m_lists[g.m_half ? &m_halfGate : &m_gate].push_back( i );
+    if ( trade < 0 )
+    {
+        text3d( label, { i.m_x, -0.1f + 0.92f * gone, i.m_z + 0.09f }, 1.5f * gone, white, right, up, g.m_half ? 2.0f : 3.4f );
+        return;
+    }
+    // The specialist himself stands before his gate and looks at the player.
+    InstanceS f;
+    f.m_x = i.m_x;
+    f.m_y = 0.14f + 0.05f * std::sin( 3.0f * view.m_time + g.m_s );
+    f.m_z = i.m_z + 0.42f;
+    f.m_scale = 1.42f * gone;
+    f.m_yaw = PI + 0.55f * std::sin( 1.7f * view.m_time );
+    f.m_r = RankColor[0][0].x;
+    f.m_g = RankColor[0][0].y;
+    f.m_b = RankColor[0][0].z;
+    m_lists[&m_trade[trade]].push_back( f );
 }
 
 void Renderer::ambience( const World &world, const ViewS &view )
@@ -822,15 +1009,15 @@ void Renderer::streak( Vector3 a, Vector3 b, float width, const float color[4] )
     for ( int i : { 0, 1, 2, 0, 2, 3 } ) m_sprites.push_back( q[i] );
 }
 
-void Renderer::text3d( const std::string &text, Vector3 at, float height, const float color[4], Vector3 right, Vector3 up )
+void Renderer::text3d( const std::string &text, Vector3 at, float height, const float color[4], Vector3 right, Vector3 up, float room )
 {
     float width = 0.0f;
     for ( char c : text ) width += m_glyphWidth.count( c ) ? m_glyphWidth[c] * height : 0.0f;
     // A long number shrinks to fit its gate.
-    if ( right.x == 1.0f && width > 3.4f )
+    if ( right.x == 1.0f && width > room )
     {
-        height *= 3.4f / width;
-        width = 3.4f;
+        height *= room / width;
+        width = room;
     }
     const float tw = float( m_glyphs.texture.width ), th = float( m_glyphs.texture.height );
     float       x = -0.5f * width;
@@ -947,6 +1134,19 @@ void Renderer::draw( const World &world, const Effects &effects, const ViewS &vi
     m_flash = { effects.m_flashX, 1.2f, -effects.m_flashS, effects.m_flash };
     gather( world, effects, view );
 
+    // How long the card needs is asked four pictures later, so nobody waits for the answer.
+    const unsigned clock = m_clocks[m_clock % 4];
+    if ( m_clock >= 4 )
+    {
+        GLuint ready = 0;
+        glGetQueryObjectuiv( clock, GL_QUERY_RESULT_AVAILABLE, &ready );
+        GLuint64 nanos = 0;
+        if ( ready ) glGetQueryObjectui64v( clock, GL_QUERY_RESULT, &nanos );
+        m_gpuTime = float( double( nanos ) * 1e-9 );
+    }
+    m_clock++;
+    glBeginQuery( GL_TIME_ELAPSED, clock );
+
     glEnable( GL_DEPTH_TEST );
     glDepthMask( GL_TRUE );
     glDepthFunc( GL_LEQUAL );
@@ -994,7 +1194,7 @@ void Renderer::draw( const World &world, const Effects &effects, const ViewS &vi
             {
                 if ( i.m_z > -52.0f ) some.push_back( i );
             }
-            const GpuMeshS *simple = mesh == &m_crowd[2] ? &m_crowd[1] : mesh == &m_crowd[1] ? &m_crowd[0] : mesh == &m_brute[1] ? &m_brute[0] : mesh;
+            const GpuMeshS *simple = mesh == &m_crowd[2] ? &m_crowd[1] : mesh == &m_crowd[1] ? &m_crowd[0] : mesh == &m_brute[1] ? &m_brute[0] : mesh == &m_shield[2] ? &m_shield[1] : mesh == &m_runner[1] ? &m_runner[0] : mesh == &m_carrier[1] ? &m_carrier[0] : mesh;
             drawInstances( *simple, some );
         }
         glDisable( GL_POLYGON_OFFSET_FILL );
@@ -1058,6 +1258,8 @@ void Renderer::draw( const World &world, const Effects &effects, const ViewS &vi
     glUniform1i( glGetUniformLocation( m_spriteProgram, "uTex" ), 0 );
     flush( m_sprites, m_sheet );
     flush( m_texts, m_glyphs.texture.id );
+
+    glEndQuery( GL_TIME_ELAPSED );
 
     // Everything back to what raylib expects.
     glDepthMask( GL_TRUE );

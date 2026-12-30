@@ -26,6 +26,22 @@ SO GEHT ES
   Zehn Kameraden werden ein Feldwebel, zehn Feldwebel ein Panzerläufer.
   Der Luftschlag lädt sich von selbst auf: für den Moment, in dem es eng wird.
 
+  Doppeltore    nur eines von beiden zählt: außen an der Wand oder innen am Rand
+  Weiße Tore    Scharfschütze, Flammenwerfer oder Sanitäter kommen in den Trupp, von jeder Sorte höchstens vier
+  Schilde       halten Kugeln auf; Bomben, Fässer, Flammen und Scharfschützen nicht
+  Fässer        im Gedränge abschießen, das Pulver reißt große Löcher
+  Ausbrecher    rennen in gelben Hemden durch die Seitenkanäle; ein Warnzeichen blinkt an ihrer Seite
+  Riesen        werfen Felsen; der rote Kreis zeigt, wo der Stein einschlägt
+
+
+SPIELARTEN
+
+  Feldzug       20 Level. Je drei Sterne: Sieg, wenige Gefallene, eine Aufgabe
+  Endlos        Welle auf Welle; nach jeder wählst du eine von drei Karten
+  Tageslauf     jeden Tag eine andere Strecke mit zwei Sonderregeln, für alle gleich
+  Zu zweit      Taste T (Gamepad: X) in der Auswahl. Zwei Trupps, ein Gegner: Einer sammelt, der andere hält die Mitte.
+                Ein geschlagener Trupp kommt wieder, wenn der andere Tore für ihn einsammelt
+
 
 STEUERUNG
 
@@ -35,13 +51,25 @@ STEUERUNG
   Pause            Esc oder P              Start
   Nochmal          R (nach dem Level)      Y
   Schwierigkeit    Q / E                   LB / RB                  anklicken
+  Allein/zu zweit  T                       X                        anklicken
+  Karten           1, 2, 3 oder Pfeile     Kreuz und A              anklicken
   Vollbild         F11
+
+  Zu zweit         Laufen                  Luftschlag
+  Blau             A / D                   Leertaste oder W         ein Gamepad: linker Stick und L1
+  Grün             Pfeile links / rechts   Enter oder Pfeil hoch    ein Gamepad: rechter Stick und R1
+  Mit zwei Gamepads hat jeder sein eigenes.
 
 
 DREI SCHWIERIGKEITSGRADE
 
   Leicht, Normal und Schwer, je Level einzeln wählbar, mit eigenen Sternen und eigenen Bestwerten.
   Ein Sieg auf Schwer bringt einen Stern extra. Mit den Sternen kaufst du Ausrüstung, die du jederzeit umverteilen kannst.
+
+
+GRAFIK
+
+  "Automatisch" nimmt Einzelheiten weg, sobald die Bildrate einbricht, und bringt sie zurück, wenn wieder Luft ist.
 
 
 SPIELSTAND

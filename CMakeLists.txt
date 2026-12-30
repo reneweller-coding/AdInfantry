@@ -8,7 +8,7 @@ set( CMAKE_POLICY_VERSION_MINIMUM 3.5 )
 set( CMAKE_POLICY_DEFAULT_CMP0091 NEW )
 set( CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" )
 
-project( Headcount VERSION 0.1.0 LANGUAGES C CXX )
+project( Headcount VERSION 0.2.0 LANGUAGES C CXX )
 
 set( CMAKE_CXX_STANDARD 20 )
 set( CMAKE_CXX_STANDARD_REQUIRED ON )
@@ -64,6 +64,6 @@ endif()
 
 enable_testing()
 # The checks without a window (src/Sim.cpp), one test per suite, each with a scratch settings folder.
-foreach( suite rules crowd rates campaign1 campaign2 campaign3 campaign4 campaign5 endless settings )
+foreach( suite rules news crowd governor rates campaign1 campaign2 campaign3 campaign4 campaign5 endless settings )
     add_test( NAME ${suite} COMMAND Headcount --sim --suite ${suite} --settings-dir ${CMAKE_BINARY_DIR}/test-settings/${suite} )
 endforeach()

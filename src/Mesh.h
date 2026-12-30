@@ -115,8 +115,20 @@ private:
 /// One of the squad: rank 0 soldier, 1 sergeant with a minigun, 2 armoured trooper, 3 colossus.
 MeshBuilder squadMesh( int rank );
 
-/// One of the crowd; detail 2 near, 1 middle, 0 far (some forty triangles).
-MeshBuilder crowdMesh( int detail );
+/// A specialist of the squad: 0 sharpshooter with hood and long rifle, 1 flamethrower with his tanks, 2 medic.
+MeshBuilder specialistMesh( int trade );
+
+/// One of the crowd; detail 2 near, 1 middle, 0 far (some forty triangles). @param[in] arms false: without arms and club
+MeshBuilder crowdMesh( int detail, bool arms = true );
+
+/// A shield bearer: one of the crowd behind an iron shield. @param[in] detail as above
+MeshBuilder shieldMesh( int detail );
+
+/// A runner: slim, winged helmet, two daggers. @param[in] detail 1 near, 0 far
+MeshBuilder runnerMesh( int detail );
+
+/// Somebody who carries a powder barrel over his head. @param[in] detail 1 near, 0 far
+MeshBuilder carrierMesh( int detail );
 
 /// A big one of the crowd with a horned helmet and a hammer; detail 1 or 0.
 MeshBuilder bruteMesh( int detail );
@@ -124,8 +136,14 @@ MeshBuilder bruteMesh( int detail );
 /// The giant.
 MeshBuilder bossMesh();
 
-/// A gate's panel, 3.7 m wide; its colour comes from the instance.
-MeshBuilder gateMesh();
+/// A gate's panel; its colour comes from the instance. @param[in] half half its width in metres
+MeshBuilder gateMesh( float half );
+
+/// The giant's stone, about 1 m in radius.
+MeshBuilder rockMesh();
+
+/// A little flag on a pole: here a beaten squad comes back.
+MeshBuilder flagMesh();
 
 /// A steel wall with warning stripes. @param[in] width metres @param[in] height metres
 MeshBuilder steelMesh( float width, float height );

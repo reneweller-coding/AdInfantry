@@ -40,6 +40,36 @@ const ColorS Eye{ 26, 22, 26 };
 const ColorS Tint{ 255, 255, 255, 255 };          ///< the instance's colour itself
 const ColorS TintDark{ 172, 172, 186, 255 };      ///< a shade darker
 
+const JointS LegL{ PART_LEG_L, 0.33f, 0.0f }, LegR{ PART_LEG_R, 0.33f, 0.0f };
+const JointS Head{ PART_HEAD, 0.62f, 0.0f }, Gun{ PART_GUN, 0.5f, 0.0f };
+
+/// What every toy soldier of the squad has: legs, tunic, face, both hands before the chest.
+void soldier( MeshBuilder &m )
+{
+    for ( int s : { -1, 1 } )
+    {
+        const JointS &leg = s < 0 ? LegL : LegR;
+        const float   x = 0.085f * float( s );
+        m.tube( { x, 0.09f, 0.0f }, { x, 0.36f, 0.0f }, 0.066f, 0.082f, 8, TintDark, leg );
+        m.ellipsoid( { x, 0.06f, -0.03f }, { 0.078f, 0.062f, 0.115f }, 9, 5, Boot, leg );
+    }
+    m.ellipsoid( { 0.0f, 0.47f, 0.0f }, { 0.175f, 0.195f, 0.145f }, 14, 9, Tint );
+    m.tube( { 0.0f, 0.375f, 0.0f }, { 0.0f, 0.415f, 0.0f }, 0.172f, 0.176f, 14, Boot );
+    m.ellipsoid( { 0.0f, 0.76f, 0.0f }, { 0.165f, 0.16f, 0.16f }, 14, 9, Skin, Head );
+    for ( int s : { -1, 1 } ) m.ellipsoid( { 0.06f * float( s ), 0.745f, -0.152f }, { 0.02f, 0.03f, 0.014f }, 6, 4, Eye, Head );
+    m.tube( { 0.17f, 0.56f, 0.0f }, { 0.13f, 0.47f, -0.2f }, 0.06f, 0.048f, 8, Tint, Gun );
+    m.tube( { -0.17f, 0.56f, 0.0f }, { 0.05f, 0.48f, -0.33f }, 0.06f, 0.046f, 8, Tint, Gun );
+    m.ellipsoid( { 0.13f, 0.47f, -0.21f }, { 0.05f, 0.05f, 0.05f }, 7, 5, Skin, Gun );
+    m.ellipsoid( { 0.06f, 0.48f, -0.34f }, { 0.05f, 0.05f, 0.05f }, 7, 5, Skin, Gun );
+}
+
+/// The soldiers' round helmet. @param[in] top its colour @param[in] brim the brim's
+void helmet( MeshBuilder &m, ColorS top, ColorS brim )
+{
+    m.ellipsoid( { 0.0f, 0.785f, 0.005f }, { 0.2f, 0.2f, 0.205f }, 16, 7, top, Head, 0.0f, 0.5f );
+    m.ellipsoid( { 0.0f, 0.785f, 0.005f }, { 0.232f, 0.035f, 0.238f }, 16, 5, brim, Head );
+}
+
 } // namespace
 
 uint32_t MeshBuilder::add( Vec3S p, Vec3S n, ColorS color, JointS joint )
@@ -176,36 +206,20 @@ void MeshBuilder::box( Vec3S c, Vec3S h, ColorS color, JointS joint, float bevel
 MeshBuilder squadMesh( int rank )
 {
     MeshBuilder  m;
-    const JointS legL{ PART_LEG_L, 0.33f, 0.0f }, legR{ PART_LEG_R, 0.33f, 0.0f };
-    const JointS head{ PART_HEAD, 0.62f, 0.0f }, gun{ PART_GUN, 0.5f, 0.0f };
+    const JointS head = Head, gun = Gun;
     if ( rank <= 1 )
     {
         // A toy soldier: big helmet, round face, backpack, both hands at the gun.
         const ColorS pack = rank ? ColorS{ 120, 84, 44 } : ColorS{ 92, 104, 78 };
-        for ( int s : { -1, 1 } )
-        {
-            const JointS &leg = s < 0 ? legL : legR;
-            const float   x = 0.085f * float( s );
-            m.tube( { x, 0.09f, 0.0f }, { x, 0.36f, 0.0f }, 0.066f, 0.082f, 8, TintDark, leg );
-            m.ellipsoid( { x, 0.06f, -0.03f }, { 0.078f, 0.062f, 0.115f }, 9, 5, Boot, leg );
-        }
-        m.ellipsoid( { 0.0f, 0.47f, 0.0f }, { 0.175f, 0.195f, 0.145f }, 14, 9, Tint );
-        m.tube( { 0.0f, 0.375f, 0.0f }, { 0.0f, 0.415f, 0.0f }, 0.172f, 0.176f, 14, Boot );
+        soldier( m );
+        helmet( m, Tint, TintDark );
         m.box( { 0.0f, 0.5f, 0.165f }, { 0.115f, 0.125f, 0.065f }, pack, {}, 0.03f );
         m.tube( { -0.1f, 0.655f, 0.165f }, { 0.1f, 0.655f, 0.165f }, 0.042f, 0.042f, 8, ColorS{ 196, 178, 132 } );
-        m.ellipsoid( { 0.0f, 0.76f, 0.0f }, { 0.165f, 0.16f, 0.16f }, 14, 9, Skin, head );
-        m.ellipsoid( { 0.0f, 0.785f, 0.005f }, { 0.2f, 0.2f, 0.205f }, 16, 7, Tint, head, 0.0f, 0.5f );
-        m.ellipsoid( { 0.0f, 0.785f, 0.005f }, { 0.232f, 0.035f, 0.238f }, 16, 5, TintDark, head );
         if ( rank )
         {
             m.tube( { 0.0f, 0.815f, 0.005f }, { 0.0f, 0.85f, 0.005f }, 0.207f, 0.199f, 16, ColorS{ 255, 206, 74 }, head );
             m.ellipsoid( { 0.0f, 0.99f, 0.005f }, { 0.035f, 0.05f, 0.035f }, 8, 5, ColorS{ 255, 206, 74 }, head );
         }
-        for ( int s : { -1, 1 } ) m.ellipsoid( { 0.06f * float( s ), 0.745f, -0.152f }, { 0.02f, 0.03f, 0.014f }, 6, 4, Eye, head );
-        m.tube( { 0.17f, 0.56f, 0.0f }, { 0.13f, 0.47f, -0.2f }, 0.06f, 0.048f, 8, Tint, gun );
-        m.tube( { -0.17f, 0.56f, 0.0f }, { 0.05f, 0.48f, -0.33f }, 0.06f, 0.046f, 8, Tint, gun );
-        m.ellipsoid( { 0.13f, 0.47f, -0.21f }, { 0.05f, 0.05f, 0.05f }, 7, 5, Skin, gun );
-        m.ellipsoid( { 0.06f, 0.48f, -0.34f }, { 0.05f, 0.05f, 0.05f }, 7, 5, Skin, gun );
         if ( rank == 0 )
         {
             m.box( { 0.1f, 0.51f, -0.24f }, { 0.024f, 0.036f, 0.17f }, Dark, gun, 0.008f );
@@ -262,7 +276,57 @@ MeshBuilder squadMesh( int rank )
     return m;
 }
 
-MeshBuilder crowdMesh( int detail )
+MeshBuilder specialistMesh( int trade )
+{
+    MeshBuilder  m;
+    const ColorS white{ 244, 246, 250 }, red{ 226, 40, 40 }, orange{ 255, 128, 34 };
+    soldier( m );
+    if ( trade == 0 )
+    {
+        // The sharpshooter: a hood, a short cape and a rifle longer than he is.
+        const ColorS green{ 78, 112, 66 }, dark{ 56, 84, 50 };
+        m.ellipsoid( { 0.0f, 0.79f, 0.03f }, { 0.2f, 0.21f, 0.2f }, 14, 7, green, Head, 0.0f, 0.62f );
+        m.tube( { 0.0f, 0.95f, 0.06f }, { 0.0f, 1.02f, 0.2f }, 0.08f, 0.0f, 8, green, Head );
+        m.tube( { 0.0f, 0.63f, 0.01f }, { 0.0f, 0.42f, 0.05f }, 0.13f, 0.215f, 14, dark );
+        m.box( { 0.1f, 0.51f, -0.22f }, { 0.024f, 0.04f, 0.2f }, Wood, Gun, 0.008f );
+        m.tube( { 0.1f, 0.525f, -0.4f }, { 0.1f, 0.525f, -1.05f }, 0.015f, 0.013f, 7, Iron, Gun );
+        m.tube( { 0.1f, 0.525f, -1.0f }, { 0.1f, 0.525f, -1.09f }, 0.024f, 0.024f, 7, Dark, Gun );
+        m.tube( { 0.1f, 0.6f, -0.14f }, { 0.1f, 0.6f, -0.34f }, 0.026f, 0.032f, 8, Dark, Gun );
+        m.ellipsoid( { 0.1f, 0.6f, -0.342f }, { 0.026f, 0.026f, 0.008f }, 8, 4, ColorS{ 120, 226, 255 }, Gun );
+        return m;
+    }
+    if ( trade == 1 )
+    {
+        // The flamethrower: two tanks, a welder's mask, a short thick barrel with a pilot light.
+        helmet( m, orange, ColorS{ 96, 62, 44 } );
+        m.box( { 0.0f, 0.735f, -0.15f }, { 0.12f, 0.075f, 0.035f }, Dark, Head, 0.02f );
+        m.box( { 0.0f, 0.755f, -0.187f }, { 0.08f, 0.022f, 0.006f }, ColorS{ 255, 190, 70 }, Head );
+        for ( int s : { -1, 1 } )
+        {
+            const float x = 0.085f * float( s );
+            m.tube( { x, 0.36f, 0.2f }, { x, 0.68f, 0.2f }, 0.08f, 0.08f, 12, red );
+            m.ellipsoid( { x, 0.68f, 0.2f }, { 0.08f, 0.06f, 0.08f }, 12, 5, red );
+            m.tube( { x, 0.5f, 0.2f }, { x, 0.54f, 0.2f }, 0.084f, 0.084f, 12, ColorS{ 255, 206, 74 } );
+        }
+        m.tube( { 0.1f, 0.5f, 0.0f }, { 0.1f, 0.5f, -0.42f }, 0.045f, 0.045f, 9, Dark, Gun );
+        m.tube( { 0.1f, 0.5f, -0.42f }, { 0.1f, 0.5f, -0.58f }, 0.038f, 0.062f, 9, Iron, Gun );
+        m.ellipsoid( { 0.1f, 0.44f, -0.58f }, { 0.022f, 0.022f, 0.035f }, 7, 4, ColorS{ 255, 170, 60 }, Gun );
+        return m;
+    }
+    // The medic: a white helmet and a white pack with red crosses, a short carbine.
+    helmet( m, white, ColorS{ 214, 218, 226 } );
+    m.box( { 0.0f, 0.9f, -0.155f }, { 0.055f, 0.018f, 0.02f }, red, Head );
+    m.box( { 0.0f, 0.9f, -0.158f }, { 0.018f, 0.055f, 0.02f }, red, Head );
+    m.box( { 0.0f, 0.51f, 0.18f }, { 0.15f, 0.15f, 0.08f }, white, {}, 0.03f );
+    m.box( { 0.0f, 0.51f, 0.262f }, { 0.09f, 0.03f, 0.006f }, red );
+    m.box( { 0.0f, 0.51f, 0.263f }, { 0.03f, 0.09f, 0.006f }, red );
+    m.box( { -0.178f, 0.58f, 0.0f }, { 0.012f, 0.05f, 0.05f }, white );
+    m.box( { 0.1f, 0.51f, -0.22f }, { 0.024f, 0.034f, 0.13f }, Dark, Gun, 0.008f );
+    m.tube( { 0.1f, 0.52f, -0.34f }, { 0.1f, 0.52f, -0.48f }, 0.016f, 0.016f, 7, Iron, Gun );
+    return m;
+}
+
+MeshBuilder crowdMesh( int detail, bool arms )
 {
     MeshBuilder  m;
     const ColorS tunic{ 150, 34, 30 }, belt{ 74, 46, 32 }, beard{ 116, 60, 34 };
@@ -288,17 +352,20 @@ MeshBuilder crowdMesh( int detail )
     m.ellipsoid( { 0.0f, 0.43f, 0.0f }, { 0.185f, 0.215f, 0.155f }, s0, r0, tunic );
     if ( detail == 2 ) m.tube( { 0.0f, 0.34f, 0.0f }, { 0.0f, 0.385f, 0.0f }, 0.182f, 0.189f, s0, belt );
     // Left arm swings, the right one holds the club up.
-    m.tube( { -0.18f, 0.55f, 0.0f }, { -0.25f, 0.34f, -0.05f }, 0.058f, 0.05f, detail == 2 ? 7 : 4, tunic, armL );
-    m.tube( { 0.18f, 0.55f, 0.0f }, { 0.27f, 0.43f, -0.16f }, 0.058f, 0.05f, detail == 2 ? 7 : 4, tunic, armR );
-    m.tube( { 0.27f, 0.4f, -0.16f }, { 0.3f, 0.78f, -0.24f }, 0.022f, 0.055f, detail == 2 ? 7 : 4, Wood, armR );
-    if ( detail == 2 )
+    if ( arms )
     {
-        m.ellipsoid( { -0.255f, 0.32f, -0.055f }, { 0.05f, 0.05f, 0.05f }, 6, 4, Skin, armL );
-        m.ellipsoid( { 0.275f, 0.42f, -0.17f }, { 0.052f, 0.052f, 0.052f }, 6, 4, Skin, armR );
-        for ( float a : { 0.0f, 2.1f, 4.2f } )
+        m.tube( { -0.18f, 0.55f, 0.0f }, { -0.25f, 0.34f, -0.05f }, 0.058f, 0.05f, detail == 2 ? 7 : 4, tunic, armL );
+        m.tube( { 0.18f, 0.55f, 0.0f }, { 0.27f, 0.43f, -0.16f }, 0.058f, 0.05f, detail == 2 ? 7 : 4, tunic, armR );
+        m.tube( { 0.27f, 0.4f, -0.16f }, { 0.3f, 0.78f, -0.24f }, 0.022f, 0.055f, detail == 2 ? 7 : 4, Wood, armR );
+        if ( detail == 2 )
         {
-            m.tube( { 0.298f + 0.04f * std::cos( a ), 0.72f, -0.227f + 0.04f * std::sin( a ) }, { 0.298f + 0.095f * std::cos( a ), 0.735f, -0.227f + 0.095f * std::sin( a ) },
-                    0.018f, 0.0f, 4, Iron, armR );
+            m.ellipsoid( { -0.255f, 0.32f, -0.055f }, { 0.05f, 0.05f, 0.05f }, 6, 4, Skin, armL );
+            m.ellipsoid( { 0.275f, 0.42f, -0.17f }, { 0.052f, 0.052f, 0.052f }, 6, 4, Skin, armR );
+            for ( float a : { 0.0f, 2.1f, 4.2f } )
+            {
+                m.tube( { 0.298f + 0.04f * std::cos( a ), 0.72f, -0.227f + 0.04f * std::sin( a ) }, { 0.298f + 0.095f * std::cos( a ), 0.735f, -0.227f + 0.095f * std::sin( a ) },
+                        0.018f, 0.0f, 4, Iron, armR );
+            }
         }
     }
     m.ellipsoid( { 0.0f, 0.715f, -0.01f }, { 0.16f, 0.15f, 0.155f }, s0, r0, Skin, head );
@@ -318,6 +385,94 @@ MeshBuilder crowdMesh( int detail )
     m.ellipsoid( { 0.0f, 0.765f, 0.0f }, { 0.205f, 0.195f, 0.205f }, detail == 2 ? 12 : 7, detail == 2 ? 5 : 3, Tint, head, 0.0f, 0.5f );
     m.ellipsoid( { 0.0f, 0.765f, 0.0f }, { 0.235f, 0.032f, 0.235f }, detail == 2 ? 12 : 7, 2, TintDark, head );
     m.tube( { 0.0f, 0.945f, 0.0f }, { 0.0f, 1.03f, 0.0f }, 0.03f, 0.0f, detail == 2 ? 6 : 4, ColorS{ 230, 214, 180 }, head );
+    return m;
+}
+
+MeshBuilder shieldMesh( int detail )
+{
+    MeshBuilder  m = crowdMesh( detail );
+    const ColorS plate{ 128, 134, 148 }, rim{ 70, 74, 84 }, gold{ 255, 206, 74 };
+    if ( detail == 0 )
+    {
+        m.box( { 0.0f, 0.4f, -0.3f }, { 0.27f, 0.36f, 0.03f }, plate );
+        return m;
+    }
+    m.box( { 0.0f, 0.4f, -0.3f }, { 0.28f, 0.37f, 0.026f }, rim, {}, 0.012f );
+    m.box( { 0.0f, 0.4f, -0.32f }, { 0.235f, 0.325f, 0.024f }, plate, {}, 0.012f );
+    m.box( { 0.0f, 0.4f, -0.345f }, { 0.05f, 0.32f, 0.01f }, Tint );
+    m.box( { 0.0f, 0.46f, -0.347f }, { 0.23f, 0.045f, 0.01f }, Tint );
+    m.ellipsoid( { 0.0f, 0.46f, -0.35f }, { 0.085f, 0.085f, 0.05f }, detail == 2 ? 12 : 7, detail == 2 ? 6 : 4, gold );
+    if ( detail == 2 )
+    {
+        for ( int s : { -1, 1 } ) for ( float y : { 0.12f, 0.68f } ) m.ellipsoid( { 0.2f * float( s ), y, -0.345f }, { 0.022f, 0.022f, 0.014f }, 6, 4, gold );
+    }
+    return m;
+}
+
+MeshBuilder runnerMesh( int detail )
+{
+    MeshBuilder  m;
+    const int    hi = detail ? 10 : 6, lo = detail ? 6 : 3;
+    const ColorS shirt{ 255, 176, 40 }, cloth{ 120, 30, 28 }, wing{ 250, 250, 244 }, hair{ 60, 34, 26 };
+    const JointS armL{ PART_ARM_L, 0.54f, -0.04f }, armR{ PART_ARM_R, 0.54f, -0.04f }, head{ PART_HEAD, 0.6f, -0.05f };
+    for ( int s : { -1, 1 } )
+    {
+        const JointS leg{ s < 0 ? PART_LEG_L : PART_LEG_R, 0.34f, 0.0f };
+        const float  x = 0.075f * float( s );
+        m.tube( { x, 0.02f, 0.03f }, { x, 0.2f, -0.02f }, 0.045f, 0.055f, detail ? 7 : 4, Skin, leg );
+        m.tube( { x, 0.18f, -0.02f }, { x, 0.37f, 0.0f }, 0.06f, 0.075f, detail ? 7 : 4, cloth, leg );
+        if ( detail ) m.ellipsoid( { x, 0.035f, -0.03f }, { 0.055f, 0.04f, 0.1f }, 7, 4, Boot, leg );
+    }
+    // Leaning into the run.
+    m.ellipsoid( { 0.0f, 0.46f, -0.03f }, { 0.145f, 0.2f, 0.125f }, hi, lo, shirt );
+    m.tube( { 0.0f, 0.35f, -0.01f }, { 0.0f, 0.4f, -0.015f }, 0.142f, 0.148f, hi, cloth );
+    for ( int s : { -1, 1 } )
+    {
+        const JointS &arm = s < 0 ? armL : armR;
+        const float   x = float( s );
+        m.tube( { 0.14f * x, 0.56f, -0.04f }, { 0.22f * x, 0.42f, 0.1f }, 0.045f, 0.04f, detail ? 7 : 4, Skin, arm );
+        m.tube( { 0.22f * x, 0.42f, 0.1f }, { 0.24f * x, 0.4f, 0.4f }, 0.024f, 0.0f, 4, Iron, arm );
+    }
+    m.ellipsoid( { 0.0f, 0.7f, -0.09f }, { 0.145f, 0.14f, 0.14f }, hi, lo, Skin, head );
+    if ( detail )
+    {
+        m.ellipsoid( { 0.0f, 0.69f, -0.02f }, { 0.15f, 0.12f, 0.12f }, hi, 5, hair, head );
+        for ( int s : { -1, 1 } )
+        {
+            const float x = 0.052f * float( s );
+            m.ellipsoid( { x, 0.715f, -0.222f }, { 0.022f, 0.02f, 0.012f }, 6, 4, ColorS{ 250, 246, 236 }, head );
+            m.ellipsoid( { x, 0.712f, -0.232f }, { 0.01f, 0.013f, 0.008f }, 5, 3, Eye, head );
+            m.tube( { x * 0.35f, 0.728f, -0.234f }, { x * 1.75f, 0.76f, -0.215f }, 0.013f, 0.01f, 4, Eye, head );
+        }
+    }
+    m.ellipsoid( { 0.0f, 0.735f, -0.07f }, { 0.175f, 0.165f, 0.175f }, hi, lo, Tint, head, 0.0f, 0.5f );
+    for ( int s : { -1, 1 } )
+    {
+        // Wings on the helmet: the quick ones are known by them from afar.
+        const float x = float( s );
+        m.ellipsoid( { 0.2f * x, 0.87f, 0.0f }, { 0.025f, 0.16f, 0.07f }, detail ? 8 : 5, detail ? 5 : 3, wing, head );
+        if ( detail ) m.ellipsoid( { 0.205f * x, 0.82f, 0.07f }, { 0.02f, 0.11f, 0.055f }, 8, 5, wing, head );
+    }
+    return m;
+}
+
+MeshBuilder carrierMesh( int detail )
+{
+    MeshBuilder  m = crowdMesh( detail ? 2 : 1, false );
+    const ColorS stave{ 255, 188, 46 }, hoop{ 40, 38, 44 }, tunic{ 150, 34, 30 };
+    const int    n = detail ? 14 : 8;
+    for ( int s : { -1, 1 } )
+    {
+        const float x = float( s );
+        m.tube( { 0.18f * x, 0.55f, 0.0f }, { 0.27f * x, 0.8f, -0.03f }, 0.058f, 0.05f, detail ? 7 : 4, tunic );
+        m.tube( { 0.27f * x, 0.8f, -0.03f }, { 0.22f * x, 1.08f, -0.03f }, 0.048f, 0.045f, detail ? 7 : 4, Skin );
+    }
+    // The barrel lies across, thick in the middle, black hoops around it.
+    const float y = 1.27f, z = -0.02f;
+    m.tube( { -0.34f, y, z }, { 0.0f, y, z }, 0.19f, 0.235f, n, stave );
+    m.tube( { 0.0f, y, z }, { 0.34f, y, z }, 0.235f, 0.19f, n, stave );
+    for ( float x : { -0.27f, -0.02f, 0.23f } ) m.tube( { x, y, z }, { x + 0.05f, y, z }, x == -0.02f ? 0.242f : 0.215f, x == -0.02f ? 0.242f : 0.215f, n, hoop );
+    if ( detail ) m.tube( { 0.1f, y + 0.2f, z }, { 0.16f, y + 0.36f, z + 0.03f }, 0.014f, 0.012f, 5, ColorS{ 236, 226, 200 } );
     return m;
 }
 
@@ -403,19 +558,47 @@ MeshBuilder bossMesh()
     return m;
 }
 
-MeshBuilder gateMesh()
+MeshBuilder gateMesh( float half )
 {
     MeshBuilder  m;
     const JointS still{ PART_STILL };
-    m.box( { 0.0f, 0.92f, 0.0f }, { 1.78f, 0.72f, 0.05f }, Tint, still, 0.03f );
+    m.box( { 0.0f, 0.92f, 0.0f }, { half - 0.08f, 0.72f, 0.05f }, Tint, still, 0.03f );
     // A lighter frame, feet at the sides.
     const ColorS frame{ 235, 240, 255, 150 };
-    m.box( { 0.0f, 1.62f, 0.0f }, { 1.86f, 0.055f, 0.09f }, frame, still, 0.02f );
-    m.box( { 0.0f, 0.22f, 0.0f }, { 1.86f, 0.055f, 0.09f }, frame, still, 0.02f );
+    m.box( { 0.0f, 1.62f, 0.0f }, { half, 0.055f, 0.09f }, frame, still, 0.02f );
+    m.box( { 0.0f, 0.22f, 0.0f }, { half, 0.055f, 0.09f }, frame, still, 0.02f );
     for ( int s : { -1, 1 } )
     {
-        m.box( { 1.83f * float( s ), 0.86f, 0.0f }, { 0.055f, 0.82f, 0.09f }, frame, still, 0.02f );
-        m.box( { 1.83f * float( s ), 0.05f, 0.0f }, { 0.12f, 0.05f, 0.26f }, TintDark, still, 0.02f );
+        m.box( { ( half - 0.03f ) * float( s ), 0.86f, 0.0f }, { 0.055f, 0.82f, 0.09f }, frame, still, 0.02f );
+        m.box( { ( half - 0.03f ) * float( s ), 0.05f, 0.0f }, { 0.12f, 0.05f, 0.26f }, TintDark, still, 0.02f );
+    }
+    return m;
+}
+
+MeshBuilder rockMesh()
+{
+    // Rough lumps with few corners.
+    MeshBuilder  m;
+    const JointS still{ PART_STILL };
+    m.ellipsoid( { 0.0f, 0.0f, 0.0f }, { 0.95f, 0.8f, 0.88f }, 7, 5, ColorS{ 128, 116, 104 }, still );
+    m.ellipsoid( { 0.38f, 0.22f, 0.25f }, { 0.6f, 0.58f, 0.62f }, 6, 4, ColorS{ 112, 102, 94 }, still );
+    m.ellipsoid( { -0.42f, -0.12f, -0.2f }, { 0.58f, 0.62f, 0.6f }, 6, 4, ColorS{ 142, 130, 116 }, still );
+    m.ellipsoid( { 0.1f, -0.4f, 0.35f }, { 0.5f, 0.45f, 0.5f }, 5, 4, ColorS{ 104, 96, 90 }, still );
+    return m;
+}
+
+MeshBuilder flagMesh()
+{
+    MeshBuilder  m;
+    const JointS still{ PART_STILL };
+    m.tube( { 0.0f, 0.0f, 0.0f }, { 0.0f, 2.1f, 0.0f }, 0.045f, 0.035f, 8, Wood, still );
+    m.ellipsoid( { 0.0f, 2.14f, 0.0f }, { 0.08f, 0.08f, 0.08f }, 8, 5, ColorS{ 255, 206, 74 }, still );
+    const int cols = 6;
+    auto      at = [&]( int i, float y, float z ) { const float u = float( i ) / cols; return Vec3S{ 0.04f + 1.15f * u, y - 0.12f * u * ( y > 1.6f ? 1.0f : -1.0f ), 0.07f * std::sin( 5.0f * u ) + z }; };
+    for ( int i = 0; i < cols; i++ )
+    {
+        m.quad( at( i, 1.3f, 0.01f ), at( i + 1, 1.3f, 0.01f ), at( i + 1, 2.0f, 0.01f ), at( i, 2.0f, 0.01f ), Tint, still );
+        m.quad( at( i + 1, 1.3f, -0.01f ), at( i, 1.3f, -0.01f ), at( i, 2.0f, -0.01f ), at( i + 1, 2.0f, -0.01f ), TintDark, still );
     }
     return m;
 }

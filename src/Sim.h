@@ -12,7 +12,7 @@ namespace headcount
 
 /**
  * @brief Runs the checks.
- * @param[in] suite rules, crowd, campaign1 .. campaign5, endless, settings or empty for all
+ * @param[in] suite rules, news, crowd, rates, governor, campaign1 .. campaign5, endless, settings or empty for all
  * @param[in] settingsDir a scratch folder for the settings suite
  * @return 0 when everything holds, else 1
  */

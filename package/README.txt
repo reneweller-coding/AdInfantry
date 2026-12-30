@@ -24,6 +24,22 @@ HOW TO PLAY
   Red gates subtract, purple ones give rapid fire, turquoise ones gain value while you shoot them.
   Ten comrades become a sergeant, ten sergeants an armoured trooper. The air strike charges by itself.
 
+  Double gates  only one of the two counts: outside at the wall or inside at the edge
+  White gates   a sharpshooter, a flamethrower or a medic joins the squad, up to four of each
+  Shields       stop bullets, but not bombs, barrels, flames or sharpshooters
+  Barrels       shoot them in the thick of the crowd; the powder tears big holes
+  Runners       in yellow shirts dash down the side channels; a warning sign flashes at their side
+  Giants        throw rocks; the red circle shows where one will land
+
+
+MODES
+
+  Campaign      20 levels, three stars each: victory, few fallen, a task
+  Endless       wave after wave; after each you choose one of three cards
+  Daily run     another course every day with two special rules, the same for everybody
+  Two players   key T (gamepad: X) on the level page. Two squads: one collects, the other holds the middle.
+                A beaten squad returns when the other one collects gates for it
+
 
 CONTROLS
 
@@ -33,7 +49,19 @@ CONTROLS
   Pause            Esc or P                Start
   Again            R (after the level)     Y
   Difficulty       Q / E                   LB / RB                  click
+  One/two players  T                       X                        click
+  Cards            1, 2, 3 or arrows       d-pad and A              click
   Full screen      F11
+
+  Two players      move                    air strike
+  Blue             A / D                   space or W               one gamepad: left stick and L1
+  Green            left / right arrow      Enter or up arrow        one gamepad: right stick and R1
+  With two gamepads everybody has their own.
+
+
+GRAPHICS
+
+  "Automatic" leaves out details as soon as the frame rate drops and brings them back when there is room again.
 
 
 SAVED GAME

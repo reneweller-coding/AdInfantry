@@ -18,7 +18,7 @@ exe = os.environ.get( "HEADCOUNT_EXE", os.path.join( root, "bin", "msvc", "Headc
 user = ctypes.WinDLL( "user32" )
 user.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
 KEYS = { "ENTER": ( 0x0D, 0x1C, 0 ), "ESC": ( 0x1B, 0x01, 0 ), "SPACE": ( 0x20, 0x39, 0 ), "LEFT": ( 0x25, 0x4B, 1 ), "UP": ( 0x26, 0x48, 1 ), "RIGHT": ( 0x27, 0x4D, 1 ), "DOWN": ( 0x28, 0x50, 1 ),
-         "A": ( 0x41, 0x1E, 0 ), "D": ( 0x44, 0x20, 0 ), "Q": ( 0x51, 0x10, 0 ), "E": ( 0x45, 0x12, 0 ), "R": ( 0x52, 0x13, 0 ), "P": ( 0x50, 0x19, 0 ) }
+         "A": ( 0x41, 0x1E, 0 ), "D": ( 0x44, 0x20, 0 ), "Q": ( 0x51, 0x10, 0 ), "E": ( 0x45, 0x12, 0 ), "R": ( 0x52, 0x13, 0 ), "P": ( 0x50, 0x19, 0 ), "T": ( 0x54, 0x14, 0 ), "W": ( 0x57, 0x11, 0 ), "2": ( 0x32, 0x03, 0 ) }
 
 
 class Game:
@@ -86,19 +86,24 @@ def check( ok, text ):
     bad += not ok
 
 
-with tempfile.TemporaryDirectory() as folder:
+def text( folder ):
+    with open( os.path.join( folder, "settings.ini" ) ) as f: return f.read()
+
+
+def first( folder ):
+    global g
     g = Game( folder )
     try:
         check( not g.shown, "the window stays hidden" )
         check( g.state["page"] == "title", "starts with the title" )
         check( g.wait( 6, music = "menu" ), "the menu's music runs (at volume 0)" )
-        for page, steps, back in ( ( "upgrades", 2, "ESC" ), ( "help", 1, "ESC" ), ( "options", 1, "ESC" ) ):
+        for page, steps, back in ( ( "daily", 2, "ESC" ), ( "upgrades", 1, "ESC" ), ( "help", 1, "ESC" ), ( "options", 1, "ESC" ) ):
             for _ in range( steps ): g.press( "DOWN" )
             g.press( "ENTER" )
             check( g.wait( 1, page = page ), f"page {page} opens" )
             g.press( back )
             check( g.wait( 1, page = "title" ), f"back from {page}" )
-        for _ in range( 4 ): g.press( "UP" )
+        for _ in range( 5 ): g.press( "UP" )
         g.press( "ENTER" )
         if not g.wait( 1, page = "levels" ): sys.exit( f"FAILED  page levels opens {g.state}" )
         check( True, "page levels opens" )
@@ -156,11 +161,101 @@ with tempfile.TemporaryDirectory() as folder:
         g.press( "ENTER" )
         check( g.wait( 1, page = "levels" ), "giving up leads to the levels" )
         g.press( "ESC" )
-        for _ in range( 5 ): g.press( "DOWN" )
+        for _ in range( 6 ): g.press( "DOWN" )
         g.press( "ENTER" )
         g.p.wait( 10 )
         check( g.p.returncode == 0, "quits from the title" )
         check( os.path.exists( os.path.join( folder, "settings.ini" ) ) and "grade=0" in open( os.path.join( folder, "settings.ini" ) ).read(), "the settings are kept" )
     finally:
         if g.p.poll() is None: g.p.kill()
-sys.exit( bad > 0 )
+
+
+def cards( folder ):
+    # A squad this large beats the first waves within seconds.
+    global g
+    g = Game( folder, "--endless", "--count", "3000" )
+    try:
+        check( g.wait( 60, page = "cards" ), "a beaten wave brings the cards" )
+        t = g.number( "time" )
+        time.sleep( 0.8 )
+        check( g.number( "time" ) == t, "the world waits for the choice" )
+        g.press( "ESC" )
+        check( g.wait( 1, page = "pause" ), "Esc pauses before the choice" )
+        g.press( "ESC" )
+        check( g.wait( 1, page = "cards" ), "and the cards are still there" )
+        time.sleep( 0.6 )
+        g.press( "LEFT" )
+        check( g.state["focus"] == "0", "the arrows choose" )
+        g.press( "ENTER" )
+        check( g.wait( 2, page = "play" ) and g.number( "wave" ) == 2, "the next wave comes" )
+        check( g.wait( 60, page = "cards" ), "the second wave brings cards again" )
+        time.sleep( 0.7 )
+        g.press( "2" )
+        check( g.wait( 2, page = "play" ), "key 2 takes the second one" )
+        g.press( "ESC" )
+        for _ in range( 3 ): g.press( "DOWN" )
+        g.press( "ENTER" )
+        check( g.wait( 1, page = "result" ), "giving up an endless game leads to its result" )
+        k = g.number( "kills" )
+        time.sleep( 0.8 )
+        check( g.number( "kills" ) == k, "where everything stands still" )
+        g.press( "ESC" )
+        check( g.wait( 2, page = "endless" ), "and back to the endless page" )
+        check( "solo_normal_kills=" in text( folder ), "the record is kept" )
+    finally:
+        g.p.kill()
+
+
+def two( folder ):
+    global g
+    g = Game( folder, "--today", "20261230" )
+    try:
+        g.press( "ENTER" )
+        g.press( "T" )
+        check( g.wait( 1, players = 2 ), "T makes it two players" )
+        g.press( "ENTER" )
+        check( g.wait( 2, page = "play", players = 2 ), "a level with two squads starts" )
+        x = g.number( "x2" )
+        g.down( "A" )
+        time.sleep( 1.2 )
+        g.up( "A" )
+        time.sleep( 0.3 )
+        check( g.number( "x" ) < -6.0, f"A moves the blue squad (x {g.state['x']})" )
+        check( abs( g.number( "x2" ) - x ) < 0.5, "and only that one" )
+        x = g.number( "x" )
+        g.down( "RIGHT" )
+        time.sleep( 1.2 )
+        g.up( "RIGHT" )
+        time.sleep( 0.3 )
+        check( g.number( "x2" ) > 6.0, f"the right arrow moves the green squad (x {g.state['x2']})" )
+        check( abs( g.number( "x" ) - x ) < 0.5, "and only that one" )
+        g.press( "ESC" )
+        for _ in range( 3 ): g.press( "DOWN" )
+        g.press( "ENTER" )
+        g.press( "T" )
+        check( g.wait( 1, players = 1 ), "T again: alone" )
+        g.press( "ESC" )
+        g.press( "DOWN" )
+        g.press( "DOWN" )
+        g.press( "ENTER" )
+        check( g.wait( 1, page = "daily" ), "the daily run's page" )
+        g.press( "ENTER" )
+        check( g.wait( 2, page = "play", level = 0 ), "the daily run starts" )
+        check( g.wait( 90, page = "result" ), "standing still ends it" )
+        time.sleep( 0.6 )
+        g.press( "ESC" )
+        check( g.wait( 2, page = "daily" ), "back to its page" )
+        check( "day_20261230_solo_kills" in text( folder ), "the day's result is kept" )
+    finally:
+        g.p.kill()
+
+
+# Three games at the same time, one process each, so the whole takes as long as the longest.
+parts = { "first": first, "cards": cards, "two": two }
+if len( sys.argv ) > 1 and sys.argv[1] in parts:
+    with tempfile.TemporaryDirectory() as folder: parts[sys.argv[1]]( folder )
+    sys.exit( bad > 0 )
+runs = [( n, subprocess.Popen( [sys.executable, os.path.abspath( __file__ ), n, *sys.argv[1:]], stdout = subprocess.PIPE, stderr = subprocess.STDOUT, text = True ) ) for n in parts]
+for n, r in runs:
+    print( f"--- {n}\n" + r.communicate()[0].rstrip() )
+sys.exit( any( r.returncode for _, r in runs ) )

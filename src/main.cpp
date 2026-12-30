@@ -8,6 +8,7 @@
 #include "Lang.h"
 #include "Settings.h"
 #include "Sim.h"
+#include "Texts.h"
 
 #include <raylib.h>
 
@@ -42,13 +43,13 @@ namespace
 
 const char *const Help = R"(Headcount - a gate shooter
 
-  --windowed, --fullscreen, --size WxH, --lang de|en, --graphics 0..2, --mute, --settings-dir DIR
-  --level N, --endless, --grade 0..2   start at once
+  --windowed, --fullscreen, --size WxH, --lang de|en, --graphics 0..3 (3 automatic), --mute, --settings-dir DIR
+  --level N, --endless, --daily [YYYYMMDD], --grade 0..2, --players 1|2   start at once
   --demo                               the computer plays
 
   Checks:   --sim [--suite NAME]   --par [--level N] [--seeds N]   --tune [--level N] [--seeds N]
-  Pictures: --screenshot FILE.png [--shot-at S] [--shot-every S --shots N] [--skip S] [--count N]
-            [--page levels|endless|upgrades|options|help|pause|result] [--view 1..6]
+  Pictures: --screenshot FILE.png [--shot-at S] [--shot-every S --shots N] [--skip S] [--count N[,N]] [--give 5,6,7]
+            [--page levels|endless|daily|cards|upgrades|options|help|help2|help3|pause|result] [--view 1..12] [--today YYYYMMDD]
   Keys:     --driven --settings-dir DIR   hidden window that takes keys (tools/drive.py)
   Also:     --bench S, --quit-after S, --sounds DIR, --version, --help
 )";
@@ -89,9 +90,13 @@ int main( int argc, char **argv )
         else if ( a == "--settings-dir" ) launch.m_settingsDir = next();
         else if ( a == "--level" ) launch.m_level = std::atoi( next() );
         else if ( a == "--endless" ) launch.m_endless = true;
+        else if ( a == "--daily" ) launch.m_daily = i + 1 < argc && std::atoi( argv[i + 1] ) > 20000000 ? std::atoi( argv[++i] ) : today();
+        else if ( a == "--today" ) launch.m_today = std::atoi( next() );
+        else if ( a == "--players" ) launch.m_players = std::min( std::max( std::atoi( next() ), 1 ), MaxPlayers );
+        else if ( a == "--give" ) launch.m_give = next();
         else if ( a == "--grade" ) launch.m_grade = std::min( std::max( std::atoi( next() ), 0 ), Grades - 1 );
         else if ( a == "--demo" ) launch.m_demo = true;
-        else if ( a == "--count" ) launch.m_count = std::atoi( next() );
+        else if ( a == "--count" ) std::sscanf( next(), "%d,%d", &launch.m_count, &launch.m_count2 );
         else if ( a == "--skip" ) launch.m_skip = float( std::atof( next() ) );
         else if ( a == "--view" ) launch.m_view = std::atoi( next() );
         else if ( a == "--page" ) launch.m_page = next();
@@ -106,7 +111,7 @@ int main( int argc, char **argv )
         else if ( a == "--driven" ) launch.m_driven = true;
         else if ( a == "--windowed" ) launch.m_fullscreen = 0;
         else if ( a == "--fullscreen" ) launch.m_fullscreen = 1;
-        else if ( a == "--graphics" ) launch.m_graphics = std::min( std::max( std::atoi( next() ), 0 ), 2 );
+        else if ( a == "--graphics" ) launch.m_graphics = std::min( std::max( std::atoi( next() ), 0 ), 3 );
         else if ( a == "--lang" ) launch.m_language = std::strcmp( next(), "en" ) == 0 ? 1 : 0;
         else if ( a == "--size" )
         {
@@ -134,11 +139,12 @@ int main( int argc, char **argv )
     SettingsS         settings;
     const std::string file = settingsFolder( launch.m_settingsDir ) + "/settings.ini";
     const bool played = settings.load( file );
-    if ( !played && onSteamDeck() ) settings.m_graphics = 1;
+    if ( !played && onSteamDeck() ) settings.m_auto = 1;   // the automatic level starts in the middle there
     if ( settings.m_fullscreen < 0 ) settings.m_fullscreen = onSteamDeck() ? 1 : 0;
     if ( launch.m_fullscreen >= 0 ) settings.m_fullscreen = launch.m_fullscreen;
     if ( launch.m_language >= 0 ) settings.m_language = launch.m_language;
     if ( launch.m_graphics >= 0 ) settings.m_graphics = launch.m_graphics;
+    if ( ( launch.m_hidden || launch.m_driven ) && settings.m_graphics > 2 ) settings.m_graphics = 2;   // test runs compare
 
     SetTraceLogLevel( LOG_WARNING );
     SetConfigFlags( FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | ( launch.m_hidden || launch.m_driven ? FLAG_WINDOW_HIDDEN | FLAG_WINDOW_UNFOCUSED : FLAG_VSYNC_HINT ) );

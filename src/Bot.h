@@ -16,7 +16,13 @@ enum class SkillE : uint8_t { GOOD, CASUAL, IDLE };
 class Bot
 {
 public:
-    explicit Bot( SkillE skill = SkillE::GOOD, unsigned seed = 1 ) : m_skill( skill ), m_rng( seed ) {}
+    /**
+     * @brief A new player.
+     * @param[in] skill how it plays
+     * @param[in] seed of its misjudgements
+     * @param[in] player whose squad it leads; with two the first holds the middle and the second collects
+     */
+    explicit Bot( SkillE skill = SkillE::GOOD, unsigned seed = 1, int player = 0 ) : m_skill( skill ), m_rng( seed ), m_player( player ) {}
 
     /**
      * @brief Decides what to do.
@@ -26,17 +32,27 @@ public:
      */
     InputS play( const World &world, float dt );
 
+    /// @return which of the offered cards it takes
+    int pick( const World &world );
+
 private:
     enum class PlanE : uint8_t { FIGHT, LEFT, RIGHT };
 
-    void decide( const World &world );
+    void  decide( const World &world );
+    float worth( const World &world, const GateS &g ) const;
+    /// @return where to stand for the next gate of a channel. @param[in] side -1 left, 1 right
+    float stand( const World &world, const std::vector<GateS> &gates, float side ) const;
+    /// @return the target moved out from under a falling stone
+    float dodge( const World &world, float target ) const;
 
     SkillE       m_skill;
     std::mt19937 m_rng;
+    int          m_player = 0;
     PlanE        m_plan = PlanE::LEFT;
     float        m_wait = 0.0f;
     float        m_target = 0.0f;
     bool         m_strike = false;
+    bool         m_awake = true;   ///< whether a beginner notices the stone
 };
 
 } // namespace headcount

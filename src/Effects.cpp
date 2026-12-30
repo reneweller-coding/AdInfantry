@@ -32,6 +32,7 @@ void Effects::clear()
     m_particles.clear();
     m_fallen.clear();
     m_rise.clear();
+    m_beams.clear();
     m_shake = m_flash = 0.0f;
 }
 
@@ -144,6 +145,39 @@ void Effects::blast( float x, float s, float radius )
     m_flashS = s;
 }
 
+void Effects::rise( float x, float y, float s, const std::string &text, float size, float r, float g, float b )
+{
+    if ( m_rise.size() >= 40 ) return;
+    RiseS n;
+    n.m_x = x;
+    n.m_y = y;
+    n.m_s = s;
+    n.m_text = text;
+    n.m_size = size;
+    n.m_r = r;
+    n.m_g = g;
+    n.m_b = b;
+    m_rise.push_back( n );
+}
+
+void Effects::chips( float x, float y, float s, int n, float speed, float r, float g, float b )
+{
+    // Splinters that fly, turn and fall.
+    for ( int i = 0; i < n; i++ )
+    {
+        ParticleS &p = add( SPRITE_FLAKE, x + random( -0.3f, 0.3f ), y + random( -0.2f, 0.4f ), s, random( 0.07f, 0.2f ), random( 0.5f, 1.0f ) );
+        const float tone = random( 0.7f, 1.1f );
+        p.m_vx = random( -speed, speed );
+        p.m_vy = random( 0.4f * speed, 1.6f * speed );
+        p.m_vs = random( -speed, speed );
+        p.m_gravity = 17.0f;
+        p.m_spin = random( -12.0f, 12.0f );
+        p.m_r = r * tone;
+        p.m_g = g * tone;
+        p.m_b = b * tone;
+    }
+}
+
 void Effects::take( const World &world )
 {
     int kills = 0, hits = 0, blasts = 0, losses = 0;
@@ -176,7 +210,8 @@ void Effects::take( const World &world )
         }
         case EventE::KILL:
         {
-            const bool brute = e.m_value >= 8;
+            const EnemyE kind = EnemyE( e.m_value / 8 );
+            const bool   brute = kind == EnemyE::BRUTE;
             kills++;
             if ( m_fallen.size() < MaxFallen )
             {
@@ -184,7 +219,7 @@ void Effects::take( const World &world )
                 f.m_x = e.m_x;
                 f.m_s = e.m_s;
                 f.m_tier = e.m_value & 7;
-                f.m_kind = brute ? 1 : 0;
+                f.m_kind = brute ? 1 : kind == EnemyE::RUNNER ? 4 : 0;
                 f.m_vx = random( -1.8f, 1.8f );
                 f.m_vy = random( 2.2f, 5.0f );
                 f.m_vs = random( 1.2f, 4.2f );
@@ -213,12 +248,15 @@ void Effects::take( const World &world )
         }
         case EventE::LOSS:
         {
+            int whose = 0;
+            if ( world.players() > 1 && std::fabs( e.m_x - world.squad( 1 ).m_x ) < std::fabs( e.m_x - world.squad( 0 ).m_x ) ) whose = 1;
             for ( int i = 0; i < std::min( e.m_value, 5 ) && losses < 24; i++, losses++ )
             {
                 FallenS f;
                 f.m_x = e.m_x + random( -0.6f, 0.6f );
                 f.m_s = e.m_s - random( 0.0f, 0.6f );
                 f.m_kind = 2;
+                f.m_tier = whose;
                 f.m_vx = random( -1.6f, 1.6f );
                 f.m_vy = random( 3.0f, 5.5f );
                 f.m_vs = -random( 0.8f, 3.0f );
@@ -228,19 +266,7 @@ void Effects::take( const World &world )
             }
             puff( e.m_x, 0.4f, e.m_s, 0.7f, 2 );
             m_shake = std::min( 1.0f, m_shake + 0.05f );
-            if ( e.m_value >= 5 )
-            {
-                RiseS r;
-                r.m_x = e.m_x;
-                r.m_y = 1.3f;
-                r.m_s = e.m_s;
-                r.m_text = "-" + std::to_string( e.m_value );
-                r.m_r = 1.0f;
-                r.m_g = 0.32f;
-                r.m_b = 0.26f;
-                r.m_size = 0.75f;
-                if ( m_rise.size() < 40 ) m_rise.push_back( r );
-            }
+            if ( e.m_value >= 5 ) rise( e.m_x, 1.3f, e.m_s, "-" + std::to_string( e.m_value ), 0.75f, 1.0f, 0.32f, 0.26f );
             break;
         }
         case EventE::GATE:
@@ -258,16 +284,9 @@ void Effects::take( const World &world )
                 p.m_b = bad ? 0.25f : e.m_x < 0.0f || rapid ? 1.0f : 0.3f;
                 p.m_glow = 1.0f;
             }
-            RiseS r;
-            r.m_x = e.m_x;
-            r.m_y = 1.5f;
-            r.m_s = e.m_s;
-            r.m_text = rapid ? ">>" : ( bad ? "" : "+" ) + std::to_string( e.m_value );
-            r.m_r = bad ? 1.0f : rapid ? 0.9f : 1.0f;
-            r.m_g = bad ? 0.35f : rapid ? 0.6f : 0.95f;
-            r.m_b = bad ? 0.3f : rapid ? 1.0f : 0.55f;
-            r.m_size = std::abs( e.m_value ) >= 50 ? 1.25f : 0.9f;
-            if ( m_rise.size() < 40 ) m_rise.push_back( r );
+            if ( e.m_kind >= GateE::SNIPER && e.m_value == 0 ) break;   // the newcomer says it himself
+            rise( e.m_x, 1.5f, e.m_s, rapid ? ">>" : ( bad ? "" : "+" ) + std::to_string( e.m_value ), std::abs( e.m_value ) >= 50 ? 1.25f : 0.9f, bad ? 1.0f : rapid ? 0.9f : 1.0f,
+                  bad ? 0.35f : rapid ? 0.6f : 0.95f, bad ? 0.3f : rapid ? 1.0f : 0.55f );
             break;
         }
         case EventE::PROMOTE:
@@ -357,6 +376,98 @@ void Effects::take( const World &world )
             p.m_glow = 1.0f;
             break;
         }
+        case EventE::BOSS_THROW: puff( e.m_x, 4.6f, e.m_s, 1.2f, 4 ); break;
+        case EventE::ROCK:
+        {
+            ParticleS &p = add( SPRITE_RING, e.m_x, 0.12f, e.m_s, 0.8f, 0.4f );
+            p.m_flat = true;
+            p.m_grow = 9.0f;
+            p.m_a = 0.8f;
+            puff( e.m_x, 0.2f, e.m_s, 1.7f, 9 );
+            chips( e.m_x, 0.3f, e.m_s, 22, 5.0f, 0.52f, 0.47f, 0.42f );
+            m_shake = std::min( 1.0f, m_shake + 0.75f );
+            break;
+        }
+        case EventE::SHIELD_HIT:
+        {
+            if ( ++hits > 40 ) break;
+            ParticleS &p = add( SPRITE_SPARK, e.m_x + random( -0.2f, 0.2f ), random( 0.2f, 0.7f ), e.m_s - 0.4f, 0.12f, 0.2f );
+            p.m_vx = random( -4.0f, 4.0f );
+            p.m_vy = random( 1.0f, 4.0f );
+            p.m_vs = -random( 1.0f, 3.0f );
+            p.m_gravity = 12.0f;
+            p.m_r = 1.0f;
+            p.m_g = 0.92f;
+            p.m_b = 0.65f;
+            p.m_glow = 1.0f;
+            break;
+        }
+        case EventE::SHIELD_BREAK: chips( e.m_x, 0.45f, e.m_s - 0.3f, 7, 3.4f, 0.55f, 0.58f, 0.64f ); break;
+        case EventE::BARREL:
+            chips( e.m_x, 0.9f, e.m_s, 12, 6.0f, 0.72f, 0.48f, 0.16f );
+            m_shake = std::min( 1.0f, m_shake + 0.25f );
+            if ( e.m_value >= 10 ) rise( e.m_x, 1.6f, e.m_s, std::to_string( e.m_value ) + "!", e.m_value >= 40 ? 1.7f : 1.2f, 1.0f, 0.72f, 0.2f );
+            break;
+        case EventE::SNIPE:
+        {
+            if ( m_beams.size() < 40 ) m_beams.push_back( { e.m_x, e.m_s, e.m_x2, e.m_s2, 0.0f } );
+            ParticleS &p = add( SPRITE_STAR, e.m_x, 0.72f, e.m_s + 0.8f, 0.8f, 0.08f );
+            p.m_r = 0.6f;
+            p.m_g = 0.95f;
+            p.m_b = 1.0f;
+            p.m_glow = 1.0f;
+            break;
+        }
+        case EventE::FLAME:
+        {
+            const float ux = e.m_x2, us = std::sqrt( std::max( 0.0f, 1.0f - ux * ux ) );
+            for ( int i = 0; i < 6; i++ )
+            {
+                const float v = random( 15.0f, 21.0f ), side = random( -0.13f, 0.13f ), late = random( 0.0f, 0.1f );
+                ParticleS  &p = add( i % 3 ? SPRITE_SMOKE : SPRITE_GLOW, e.m_x + 0.6f * ux + v * late * ux, 0.62f, e.m_s + 0.2f + v * late * us, random( 0.12f, 0.2f ), random( 0.36f, 0.52f ) );
+                p.m_vx = v * ( ux + side * us );
+                p.m_vs = v * ( us - side * ux );
+                p.m_vy = random( -0.2f, 1.0f );
+                p.m_grow = 2.1f;
+                p.m_drag = 1.1f;
+                p.m_spin = random( -5.0f, 5.0f );
+                p.m_r = 1.0f;
+                p.m_g = random( 0.34f, 0.72f );
+                p.m_b = 0.1f;
+                p.m_a = 0.75f;
+                p.m_glow = 0.92f;
+            }
+            m_flash = std::max( m_flash, 0.35f );
+            m_flashX = e.m_x + 2.0f * ux;
+            m_flashS = e.m_s + 2.0f;
+            break;
+        }
+        case EventE::HEAL:
+            for ( int i = 0; i < 7; i++ )
+            {
+                ParticleS &p = add( SPRITE_STAR, e.m_x + random( -0.7f, 0.7f ), random( 0.3f, 1.2f ), e.m_s + random( -0.5f, 0.5f ), 0.22f, 0.7f );
+                p.m_vy = random( 0.8f, 2.0f );
+                p.m_r = 0.4f;
+                p.m_g = 1.0f;
+                p.m_b = 0.5f;
+                p.m_glow = 1.0f;
+            }
+            rise( e.m_x, 1.2f, e.m_s, "+" + std::to_string( e.m_value ), 0.6f, 0.45f, 1.0f, 0.5f );
+            break;
+        case EventE::RETURN:
+        case EventE::WAVE:
+        {
+            const float x = e.m_type == EventE::RETURN ? e.m_x : world.squad().m_x;
+            ParticleS  &p = add( SPRITE_RING, x, 0.12f, 0.0f, 1.0f, 0.6f );
+            p.m_flat = true;
+            p.m_grow = 14.0f;
+            p.m_r = 1.0f;
+            p.m_g = 0.86f;
+            p.m_b = 0.4f;
+            p.m_glow = 0.7f;
+            for ( int i = 0; i < 3; i++ ) confetti( x );
+            break;
+        }
         default: break;
         }
     }
@@ -426,6 +537,8 @@ void Effects::update( float dt )
         r.m_age += dt;
         r.m_y += 2.1f * dt / ( 1.0f + 2.5f * r.m_age );
     }
+    for ( BeamS &b : m_beams ) b.m_age += dt;
+    std::erase_if( m_beams, []( const BeamS &b ) { return b.m_age > 0.22f; } );
     std::erase_if( m_rise, []( const RiseS &r ) { return r.m_age > 1.1f; } );
 }
 
