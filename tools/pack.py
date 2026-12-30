@@ -1,0 +1,59 @@
+"""Packs what was built into dist/ and reads every package back.
+
+    python tools/pack.py [windows] [linux] [--replace]
+
+windows: bin/msvc/Headcount.exe -> Headcount-<version>-windows-x64.zip; linux: bin/linux/Headcount (tools/build_linux.sh)
+-> Headcount-<version>-linux-x86_64.tar.gz. The players' texts come from package/, the music from assets/music.
+
+@author Rene Weller
+"""
+import io
+import os
+import re
+import sys
+import tarfile
+import zipfile
+
+ROOT = os.path.dirname( os.path.dirname( os.path.abspath( __file__ ) ) )
+VERSION = re.search( r"project\( Headcount VERSION ([\d.]+)", open( f"{ROOT}/CMakeLists.txt", encoding = "utf-8" ).read() ).group( 1 )
+MUSIC = f"{ROOT}/assets/music"
+what = [a for a in sys.argv[1:] if not a.startswith( "--" )] or ["windows", "linux"]
+
+
+def files( exe, newline, bom ):
+    """Every file of a package: its name inside, its bytes, whether it is a program."""
+    data = open( exe, "rb" ).read()
+    if VERSION.encode() not in data: sys.exit( f"{exe} is not version {VERSION}: build it first" )
+    newest = max( os.path.getmtime( os.path.join( ROOT, "src", f ) ) for f in os.listdir( f"{ROOT}/src" ) )
+    if os.path.getmtime( exe ) < newest: sys.exit( f"{exe} is older than the sources: build it first" )
+    yield os.path.basename( exe ), data, True
+    for t in ( "LIESMICH.txt", "README.txt" ):
+        text = open( f"{ROOT}/package/{t}", encoding = "utf-8" ).read().replace( "@VERSION@", VERSION ).replace( "\n", newline )
+        yield t, bom + text.encode( "utf-8" ), False
+    yield "assets/fonts/Barlow-OFL.txt", open( f"{ROOT}/assets/fonts/Barlow-OFL.txt", "rb" ).read(), False
+    for m in sorted( os.listdir( MUSIC ) ) if os.path.isdir( MUSIC ) else []:
+        yield f"assets/music/{m}", open( f"{MUSIC}/{m}", "rb" ).read(), False
+
+
+os.makedirs( f"{ROOT}/dist", exist_ok = True )
+for w in what:
+    name = f"Headcount-{VERSION}-" + ( "windows-x64" if w == "windows" else "linux-x86_64" )
+    path = f"{ROOT}/dist/{name}" + ( ".zip" if w == "windows" else ".tar.gz" )
+    if os.path.exists( path ) and "--replace" not in sys.argv: sys.exit( f"{path} is there already (--replace)" )
+    all = list( files( f"{ROOT}/bin/msvc/Headcount.exe", "\r\n", b"\xef\xbb\xbf" ) if w == "windows" else files( f"{ROOT}/bin/linux/Headcount", "\n", b"" ) )
+    if w == "windows":
+        with zipfile.ZipFile( path, "w", zipfile.ZIP_DEFLATED, compresslevel = 9 ) as z:
+            for n, data, _ in all: z.writestr( f"{name}/{n}", data )
+        back = { i.filename: i.file_size for i in zipfile.ZipFile( path ).infolist() }
+        assert zipfile.ZipFile( path ).testzip() is None
+    else:
+        with tarfile.open( path, "w:gz" ) as t:
+            for n, data, program in all:
+                info = tarfile.TarInfo( f"{name}/{n}" )
+                info.size, info.mode = len( data ), 0o755 if program else 0o644
+                info.mtime = int( os.path.getmtime( f"{ROOT}/CMakeLists.txt" ) )
+                t.addfile( info, io.BytesIO( data ) )
+        back = { i.name: i.size for i in tarfile.open( path ).getmembers() }
+    assert back == { f"{name}/{n}": len( d ) for n, d, _ in all }, "the package does not hold what went in"
+    print( f"{os.path.basename( path )}: {os.path.getsize( path ) / 1e6:.1f} MB, {len( back )} files" )
+    for n in back: print( "   ", n, back[n] )

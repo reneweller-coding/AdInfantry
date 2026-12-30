@@ -1,0 +1,10 @@
+# build/<preset> the CMake builds, bin/<preset> what can be started, work/ local screenshots, scratch settings and logs.
+build/
+bin/
+work/
+dist/
+.vs/
+.vscode/
+*.user
+CMakeUserPresets.json
+__pycache__/

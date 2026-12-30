@@ -1,0 +1,50 @@
+HEADCOUNT @VERSION@
+Ein Trupp Blauer gegen eine Schlucht voller Roter: Tore einsammeln, Sperren zerschießen, überleben.
+
+
+STARTEN
+
+  Windows:     den ganzen Ordner auspacken, dann Headcount.exe starten.
+  Linux:       den ganzen Ordner auspacken, dann ./Headcount starten.
+  Steam Deck:  im Desktop-Modus auspacken und Headcount als "Steam-fremdes Spiel" hinzufügen.
+
+  Der Ordner "assets" (die Musik) gehört neben das Programm. Installiert wird nichts.
+  Das Programm ist nicht signiert; Windows kann deshalb beim ersten Start nachfragen.
+
+  Nötig sind Windows 10 oder 11 (64 Bit) oder ein 64-Bit-Linux und OpenGL 3.3.
+
+
+SO GEHT ES
+
+  Geschossen wird von allein, du läufst nur nach links und rechts:
+
+  links     blaue Tore bringen Kameraden, eines nach dem anderen
+  rechts    eine Sperre mit Lebenspunkten; ist sie zerschossen, kommen die großen gelben Tore
+  Mitte     die rote Masse. Wer den Trupp erreicht, nimmt so viele Kameraden mit, wie er Leben hat
+
+  Rote Tore ziehen ab, lila Tore geben Schnellfeuer, türkise steigen im Wert, solange du sie beschießt.
+  Zehn Kameraden werden ein Feldwebel, zehn Feldwebel ein Panzerläufer.
+  Der Luftschlag lädt sich von selbst auf: für den Moment, in dem es eng wird.
+
+
+STEUERUNG
+
+                   Tastatur                Gamepad / Deck           Maus
+  Laufen           Pfeile oder A / D       linker Stick, Kreuz      linke Taste halten
+  Luftschlag       Leertaste               A, X, RB oder RT         rechte Taste
+  Pause            Esc oder P              Start
+  Nochmal          R (nach dem Level)      Y
+  Schwierigkeit    Q / E                   LB / RB                  anklicken
+  Vollbild         F11
+
+
+DREI SCHWIERIGKEITSGRADE
+
+  Leicht, Normal und Schwer, je Level einzeln wählbar, mit eigenen Sternen und eigenen Bestwerten.
+  Ein Sieg auf Schwer bringt einen Stern extra. Mit den Sternen kaufst du Ausrüstung, die du jederzeit umverteilen kannst.
+
+
+SPIELSTAND
+
+  Windows:     %APPDATA%\Headcount
+  Linux/Deck:  ~/.config/headcount

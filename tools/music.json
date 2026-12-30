@@ -1,0 +1,48 @@
+{
+ "name": "Headcount",
+ "style": "playful orchestral military march soundtrack for an arcade action video game, snare drums, brass, big drums, toy soldiers, bright and punchy mix, no vocals",
+ "key": "D minor",
+ "bpm": 126,
+ "timesig": "4",
+ "takes": 2,
+ "format": "flac",
+ "seed": 4100,
+ "cues": [
+  {
+   "id": "menu",
+   "type": "loop",
+   "bars": 24,
+   "bpm": 100,
+   "key": "C major",
+   "style": "cheeky toy soldier march as the main theme of a funny war game, marching snare drum, piccolo and glockenspiel carrying a catchy whistleable melody, tuba oompah bass, muted trumpets, pizzicato strings, light and confident",
+   "hint": "instrumental video game background music, steady driving groove, consistent energy, no intro, no ending, no vocals"
+  },
+  {
+   "id": "battle_a",
+   "type": "loop",
+   "bars": 32,
+   "bpm": 132,
+   "key": "D minor",
+   "style": "energetic battle march, rolling snare drums, big taiko hits, bold brass melody with trombones and french horns, driving staccato strings, electric bass pulse, heroic and fun, arcade action",
+   "hint": "instrumental video game background music, steady driving groove, consistent energy, no intro, no ending, no vocals"
+  },
+  {
+   "id": "battle_b",
+   "type": "loop",
+   "bars": 32,
+   "bpm": 126,
+   "key": "E minor",
+   "style": "driving desert battle music, frame drums and darbuka with marching snare, low brass riffs, staccato strings, oud and zurna colour, tense and adventurous, arcade action, the drums never stop, no breaks, no pauses",
+   "hint": "instrumental video game background music, steady driving groove, consistent energy, no intro, no ending, no vocals"
+  },
+  {
+   "id": "boss",
+   "type": "loop",
+   "bars": 32,
+   "bpm": 140,
+   "key": "C minor",
+   "style": "giant boss battle, pounding heavy taiko drums, menacing low brass and tuba stabs, fast staccato strings, anvil hits, choir-like synth pads without words, urgent and huge yet playful",
+   "hint": "instrumental video game background music, steady driving groove, consistent energy, no intro, no ending, no vocals"
+  }
+ ]
+}
