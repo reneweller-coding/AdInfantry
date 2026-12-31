@@ -3,7 +3,8 @@
 <p align="center">
 <a href="https://reneweller-coding.itch.io/ad-infantry"><b>itch.io</b></a> ·
 <a href="https://github.com/reneweller-coding/AdInfantry/releases/latest"><b>Download</b></a> ·
-<!-- videos -->
+<a href="https://youtu.be/uF02A2GSaug"><b>Trailer</b></a> ·
+<a href="https://youtu.be/Agf3U5mN_cQ">Gameplay video</a> ·
 <a href="LICENSE">MIT</a>
 </p>
 
@@ -30,7 +31,13 @@ waiting. It does not even use the internet.
 The same packages are on **[itch.io](https://reneweller-coding.itch.io/ad-infantry)**. They need OpenGL 3.3 (Android: OpenGL ES 3.0). The
 Windows program is not code-signed, so SmartScreen may warn once ("More info", "Run anyway"). The game speaks English and German, as your system does; the options change it.
 
-<!-- video table -->
+## Videos
+
+| | |
+|:---:|:---:|
+| [![Trailer](https://img.youtube.com/vi/uF02A2GSaug/maxresdefault.jpg)](https://youtu.be/uF02A2GSaug) | [![Gameplay video](https://img.youtube.com/vi/Agf3U5mN_cQ/maxresdefault.jpg)](https://youtu.be/Agf3U5mN_cQ) |
+| The trailer (one minute) | Gameplay (seven minutes, the computer plays) |
+
 ## The game
 
 - **Campaign:** 20 levels in four worlds (canyon, desert, glacier, embers) against 4,000 to 40,000 reds, three stars each: for the
