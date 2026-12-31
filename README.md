@@ -57,11 +57,11 @@ Keyboard, gamepad, mouse or a finger. No button-mashing: moving is all there is.
 | ![The stone giant](docs/shots/stone.jpg) | ![The ice giant](docs/shots/ice.jpg) |
 | The stone giant: the red circle shows where the rock will land | The ice giant freezes the gates |
 | ![The fire giant](docs/shots/fire.jpg) | ![Two players](docs/shots/two.jpg) |
-| The fire giant and his trail | Two squads, one crowd |
+| The fire giant | Two squads, one crowd |
 | ![Three ways](docs/shots/route.jpg) | ![Three cards](docs/shots/cards.jpg) |
 | The march: three ways to the next stage | Endless: one of three cards |
-| ![On a phone](docs/shots/phone.jpg) | ![The title](docs/shots/title.jpg) |
-| On a phone: one finger leads the squad | The title page |
+| ![On a phone](docs/shots/phone.jpg) | ![The reds](docs/shots/crowd.jpg) |
+| On a phone: one finger leads the squad | Up close |
 
 ## How it is made
 

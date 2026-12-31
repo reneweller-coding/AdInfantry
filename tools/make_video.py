@@ -102,7 +102,7 @@ def sheet(name):
     im = Image.open(path("sheet", name + ".png")).convert("RGB")
     d, f = ImageDraw.Draw(im), art.font(26)
     for k in range(n + 1):
-        d.text(((k % 6) * 384 + 8, (k // 6) * 216 + 180), f"{k * step}", font=f, fill="yellow", stroke_width=2, stroke_fill="black")
+        d.text(((k % 6) * 384 + 8, (k // 6) * 216 + 180), f"{(k + 1) * step}", font=f, fill="yellow", stroke_width=2, stroke_fill="black")
     im.save(path("sheet", name + ".jpg"), quality=82)
     os.remove(path("sheet", name + ".png"))
 
@@ -111,45 +111,45 @@ def sheet(name):
 
 BAR = 60.0 / 133 * 4             # a bar of battle_a (measured), the trailer's measure
 MUSIC = {"title": "menu", "flood": "battle_a", "shields": "battle_a", "stone": "boss", "desert": "battle_b", "sand": "boss", "glacier": "battle_a", "ice": "boss",
-         "embers": "battle_b", "fire": "boss", "hard": "battle_b", "two": "battle_a", "endless": "battle_b", "march": "battle_a", "route": "menu", "deeds": "menu", "levels": "menu"}
+         "embers": "battle_b", "fire": "boss", "hard": "battle_b", "two": "battle_a", "endless": "battle_b", "march": "battle_a", "route": "menu", "deeds": "menu", "levels": "menu", "c_side": "menu", "c_fire": "menu"}
 LINKS = ["reneweller-coding.itch.io/ad-infantry", "github.com/reneweller-coding/AdInfantry"]
 
 # The trailer: take, start (s), length (bars), words. The gameplay video: take, start, seconds, title, line below.
 TRAILER = [
     ("c_lone", 0.6, 1.5, "You've seen this ad."),
-    ("flood", 4.6, 1.5, "Blue gates. Yellow gates."),
+    ("flood", 5.4, 1.5, "Blue gates. Yellow gates."),
     ("c_crowd", 1.0, 2, "And far too many of them."),
-    ("title", 0.0, 1, "!Then you installed it."),
-    ("title", 0.0, 1, "!And it was about building a castle."),
+    ("title", 0.0, 1.2, "!Then you installed it."),
+    ("title", 0.0, 1.5, "!And it was about building a castle."),
     ("c_side", 1.0, 3, "=This is the game from the ad."),
-    ("flood", 14.6, 3, ""),
-    ("glacier", 35.0, 3, "Gates to the left, gates to the right"),
-    ("fire", 28.2, 3, "up to 40,000 of them in the middle"),
-    ("c_stone", 1.0, 1, "Four giants:"),
-    ("c_sand", 1.0, 1, "stone,"),
-    ("c_ice", 1.0, 1, "sand, ice"),
+    ("flood", 16.8, 3, ""),
+    ("glacier", 37.5, 3, "Gates to the left, gates to the right"),
+    ("fire", 29.5, 3, "up to 40,000 of them in the middle"),
+    ("c_stone", 1.0, 1, "Four giants: stone,"),
+    ("c_sand", 1.9, 1, "sand,"),
+    ("c_ice", 1.0, 1, "ice"),
     ("c_fire", 1.0, 1, "and fire"),
-    ("march", 56.0, 2.5, ""),
+    ("march", 58.5, 2.5, ""),
     ("route", 0.8, 1.5, "A march where every loss counts"),
-    ("two", 32.0, 3, "Two players, one crowd"),
-    ("endless", 90.4, 3, "Endless waves, a new daily run"),
-    ("embers", 55.0, 2.5, "Moving is all there is. No button-mashing."),
+    ("two", 34.5, 3, "Two players, one crowd"),
+    ("endless", 92.0, 3, "Endless waves, a new daily run"),
+    ("embers", 56.5, 2.5, "Moving is all there is. No button-mashing."),
     ("c_fire", 3.0, 4, "end"),
 ]
 GAMEPLAY = [
     ("c_side", 1.0, 8, "Ad Infantry", "You've seen the ad. This is the game."),
     ("flood", 0.0, 36, "The red flood", "Comrades left and right, seven thousand reds in the middle"),
-    ("shields", 8.0, 25, "Steel doors", "They steer the crowd and stop your bullets"),
-    ("stone", 42.0, 30, "The stone giant", "Where the red circle is, a rock comes down"),
-    ("desert", 22.0, 28, "Desert: double gates", "Only one of the two counts, and red ones take comrades away"),
-    ("sand", 38.0, 20, "The sand giant", "He dives, and nothing hits him below"),
-    ("glacier", 3.0, 50, "Glacier: charge gates", "Shoot them and their value climbs"),
-    ("ice", 47.0, 28, "The ice giant", "He freezes the gates: shoot the ice off"),
-    ("embers", 26.0, 36, "Embers", "Twenty-seven thousand reds, and a squad of seven thousand"),
-    ("fire", 20.0, 48, "The last gate", "Forty thousand reds and three giants"),
-    ("two", 6.0, 32, "Two players", "One collects gates, the other holds the middle"),
-    ("march", 36.0, 34, "The march", "Whoever falls is missing in the next stage"),
-    ("endless", 10.0, 44, "Endless", "A card after every wave"),
+    ("shields", 10.0, 25, "Steel doors", "They steer the crowd and stop your bullets"),
+    ("stone", 44.0, 30, "The stone giant", "Where the red circle is, a rock comes down"),
+    ("desert", 24.0, 28, "Desert: double gates", "Only one of the two counts, and red ones take comrades away"),
+    ("sand", 40.0, 20, "The sand giant", "He dives, and nothing hits him below"),
+    ("glacier", 4.0, 50, "Glacier: charge gates", "Shoot them and their value climbs"),
+    ("ice", 49.0, 28, "The ice giant", "He freezes the gates: shoot the ice off"),
+    ("embers", 27.0, 36, "Embers", "Twenty-seven thousand reds, and a squad of seven thousand"),
+    ("fire", 22.0, 48, "The last gate", "Forty thousand reds and three giants"),
+    ("two", 8.0, 32, "Two players", "One collects gates, the other holds the middle"),
+    ("march", 38.0, 34, "The march", "Whoever falls is missing in the next stage"),
+    ("endless", 12.0, 44, "Endless", "A card after every wave"),
     ("deeds", 0.5, 5, "Achievements", "Twenty-four of them"),
     ("c_fire", 0.5, 8, "Get it", ""),
 ]
@@ -168,8 +168,8 @@ def badge(im, text="Actual gameplay. Really."):
     d.text((W - 50, H - 53), text, font=f, fill=art.PAPER + (230,), anchor="rm")
 
 
-def card_words(text, out):
-    """The trailer's words, big, in the lower third: the squad stands below them, the crowd above."""
+def card_words(text, out, play=False):
+    """The trailer's words."""
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     if text.startswith("!"):   # black, for the joke
@@ -178,11 +178,13 @@ def card_words(text, out):
         for k, l in enumerate(lines):
             words(d, (W / 2, H / 2 + (k - (len(lines) - 1) / 2) * 110), l, 76)
     else:
-        size = 84
+        size = 92
         while d.textlength(text, font=art.font(size)) > W - 200:
             size -= 2
-        words(d, (W / 2, 350), text, size)
-        badge(im)
+        # In play above the crowd, in the close-ups and on pages below everything.
+        words(d, (W / 2, 205 if play else 985), text, size)
+        if play:   # only on pictures as the player sees them
+            badge(im)
     im.save(out)
 
 
@@ -218,7 +220,7 @@ def card_end(out):
     im.save(out)
 
 
-def piece(k, take, start, seconds, card, out, blur=False, fade=(0.0, 0.0), card_for=None):
+def piece(k, take, start, seconds, card, out, blur=False, fade=(0.0, 0.0), card_for=None, black=False):
     """One shot of the cut: its pictures with the card over them. Every shot is a whole number of pictures long."""
     n = round(seconds * FPS)
     look = "gblur=sigma=14," if blur else ""
@@ -230,8 +232,9 @@ def piece(k, take, start, seconds, card, out, blur=False, fade=(0.0, 0.0), card_
     cmd = ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.3f}", "-i", path("rec", take + ".mp4")]
     if card:
         until = min(card_for or n / FPS, n / FPS)
+        soft = "" if black else f",fade=t=in:st=0.15:d=0.3:alpha=1,fade=t=out:st={until - 0.4:.3f}:d=0.3:alpha=1"
         cmd += ["-loop", "1", "-framerate", FPS, "-i", card]
-        graph += f"[v];[1:v]format=rgba,fade=t=in:st=0.15:d=0.3:alpha=1,fade=t=out:st={until - 0.4:.3f}:d=0.3:alpha=1[c];[v][c]overlay=0:0:shortest=0"
+        graph += f"[v];[1:v]format=rgba{soft}[c];[v][c]overlay=0:0:shortest=0"
     run(cmd + ["-filter_complex", graph + ",format=yuv420p[o]", "-map", "[o]", "-an", "-frames:v", n, "-r", FPS, "-c:v", "libx264", "-preset", "medium",
                "-crf", "17", "-threads", "6", out])
     return n
@@ -291,9 +294,9 @@ def trailer():
         elif last:
             card_end(card)
         elif text:
-            card_words(text, card)
+            card_words(text, card, not take.startswith("c_") and take != "route")
         jobs.append(((k, take, start, bars * BAR, card if text or last else None, out), {"blur": last, "fade": (0.5 if k == 0 else 0.0, 1.2 if last else 0.0),
-                                                                                         "card_for": 99 if last or text.startswith("!") else None}))
+                                                                                         "card_for": 99 if last else None, "black": text.startswith("!")}))
         parts.append(out)
     ns = make(jobs)
     own = np.concatenate([sound_of(j[0][1], j[0][2], n) for j, n in zip(jobs, ns)])
@@ -323,7 +326,8 @@ def gameplay():
         card_logo(line, card) if first else card_end(card) if last else card_place(title, line, card)
         jobs.append(((k, take, start, seconds, card, out), {"blur": last, "fade": (0.4, 1.2 if last else 0.4), "card_for": 99 if last or first else 6.5}))
         parts.append(out)
-        marks.append((int(at), title))
+        if seconds >= 10:   # YouTube takes no shorter chapters, and the first one begins at 0:00
+            marks.append((int(at) if marks else 0, title))
         at += round(seconds * FPS) / FPS
     ns = make(jobs)
     total = sum(ns) * RATE // FPS

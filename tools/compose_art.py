@@ -13,6 +13,7 @@ PLATFORMS = "Windows  \u00b7  Linux  \u00b7  Steam Deck  \u00b7  Android"
 
 
 def painting( name ):
+    """A painting (icon, capsule, hero, wide) or a picture the game took itself (game_...): only those may say "actual gameplay"."""
     return Image.open( os.path.join( ROOT, "art", name + ".jpg" ) ).convert( "RGB" )
 
 
