@@ -95,7 +95,8 @@ std::string routeGain( const MarchS &march, RouteE route )
     case RouteE::MEDIC: return march.m_players > 1 ? L( "ein Sanitäter für jeden Trupp", "a medic for each squad" ) : L( "ein Sanitäter", "a medic" );
     case RouteE::RECRUITS: return grouped( more ) + L( " neue Kameraden", " new comrades" );
     case RouteE::STRIKE: return L( "Luftschlag sofort bereit, lädt schneller", "air strike ready at once, loads faster" );
-    default: return more > 0 ? grouped( more ) + L( " Gefallene kommen zurück", " fallen come back" ) : std::string( L( "niemand ist gefallen, niemand kommt zurück", "nobody fell, nobody comes back" ) );
+    default: return more == 1 ? std::string( L( "1 Gefallener kommt zurück", "1 fallen comrade comes back" ) )
+                  : more > 1 ? grouped( more ) + L( " Gefallene kommen zurück", " fallen come back" ) : std::string( L( "niemand ist gefallen, niemand kommt zurück", "nobody fell, nobody comes back" ) );
     }
 }
 

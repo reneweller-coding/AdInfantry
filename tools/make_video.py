@@ -48,6 +48,16 @@ TAKES = {
     "route":    (8, "--stage 3 --page route"),
     "deeds":    (6, "--page deeds"),
     "levels":   (6, "--page levels"),
+    # Close-ups, without the display.
+    "c_lone":   (9, "--level 1 --demo --view 7"),
+    "c_front":  (9, "--level 3 --demo --skip 14 --view 2"),
+    "c_back":   (9, "--level 3 --demo --skip 18 --view 7"),
+    "c_crowd":  (12, "--level 2 --demo --skip 9 --view 3"),
+    "c_side":   (12, "--level 8 --demo --skip 12 --view 5"),
+    "c_stone":  (9, "--level 5 --demo --skip 5 --giant 0 --view 11"),
+    "c_sand":   (9, "--level 10 --demo --skip 5 --giant 1 --view 11"),
+    "c_ice":    (9, "--level 15 --demo --skip 5 --giant 2 --view 11"),
+    "c_fire":   (9, "--level 20 --demo --skip 5 --giant 3 --view 11"),
 }
 
 
@@ -105,8 +115,44 @@ MUSIC = {"title": "menu", "flood": "battle_a", "shields": "battle_a", "stone": "
 LINKS = ["reneweller-coding.itch.io/ad-infantry", "github.com/reneweller-coding/AdInfantry"]
 
 # The trailer: take, start (s), length (bars), words. The gameplay video: take, start, seconds, title, line below.
-TRAILER = []
-GAMEPLAY = []
+TRAILER = [
+    ("c_lone", 0.6, 1.5, "You've seen this ad."),
+    ("flood", 4.6, 1.5, "Blue gates. Yellow gates."),
+    ("c_crowd", 1.0, 2, "And far too many of them."),
+    ("title", 0.0, 1, "!Then you installed it."),
+    ("title", 0.0, 1, "!And it was about building a castle."),
+    ("c_side", 1.0, 3, "=This is the game from the ad."),
+    ("flood", 14.6, 3, ""),
+    ("glacier", 35.0, 3, "Gates to the left, gates to the right"),
+    ("fire", 28.2, 3, "up to 40,000 of them in the middle"),
+    ("c_stone", 1.0, 1, "Four giants:"),
+    ("c_sand", 1.0, 1, "stone,"),
+    ("c_ice", 1.0, 1, "sand, ice"),
+    ("c_fire", 1.0, 1, "and fire"),
+    ("march", 56.0, 2.5, ""),
+    ("route", 0.8, 1.5, "A march where every loss counts"),
+    ("two", 32.0, 3, "Two players, one crowd"),
+    ("endless", 90.4, 3, "Endless waves, a new daily run"),
+    ("embers", 55.0, 2.5, "Moving is all there is. No button-mashing."),
+    ("c_fire", 3.0, 4, "end"),
+]
+GAMEPLAY = [
+    ("c_side", 1.0, 8, "Ad Infantry", "You've seen the ad. This is the game."),
+    ("flood", 0.0, 36, "The red flood", "Comrades left and right, seven thousand reds in the middle"),
+    ("shields", 8.0, 25, "Steel doors", "They steer the crowd and stop your bullets"),
+    ("stone", 42.0, 30, "The stone giant", "Where the red circle is, a rock comes down"),
+    ("desert", 22.0, 28, "Desert: double gates", "Only one of the two counts, and red ones take comrades away"),
+    ("sand", 38.0, 20, "The sand giant", "He dives, and nothing hits him below"),
+    ("glacier", 3.0, 50, "Glacier: charge gates", "Shoot them and their value climbs"),
+    ("ice", 47.0, 28, "The ice giant", "He freezes the gates: shoot the ice off"),
+    ("embers", 26.0, 36, "Embers", "Twenty-seven thousand reds, and a squad of seven thousand"),
+    ("fire", 20.0, 48, "The last gate", "Forty thousand reds and three giants"),
+    ("two", 6.0, 32, "Two players", "One collects gates, the other holds the middle"),
+    ("march", 36.0, 34, "The march", "Whoever falls is missing in the next stage"),
+    ("endless", 10.0, 44, "Endless", "A card after every wave"),
+    ("deeds", 0.5, 5, "Achievements", "Twenty-four of them"),
+    ("c_fire", 0.5, 8, "Get it", ""),
+]
 
 
 def words(d, xy, text, size, fill=art.PAPER, anchor="mm"):
