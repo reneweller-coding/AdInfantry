@@ -170,6 +170,7 @@ int main( int argc, char **argv )
     SettingsS         settings;
     const std::string file = settingsFolder( launch.m_settingsDir ) + "/settings.ini";
     const bool played = settings.load( file );
+    if ( !played ) settings.m_language = systemSpeaksGerman() ? 0 : 1;
     if ( !played && ( onSteamDeck() || onAndroid() ) ) settings.m_auto = onAndroid() ? 0 : 1;   // the automatic level starts lower there
     if ( settings.m_fullscreen < 0 ) settings.m_fullscreen = onSteamDeck() ? 1 : 0;
     if ( launch.m_fullscreen >= 0 ) settings.m_fullscreen = launch.m_fullscreen;

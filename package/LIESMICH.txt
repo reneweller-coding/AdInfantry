@@ -14,6 +14,7 @@ STARTEN
   Das Programm ist nicht signiert; Windows kann deshalb beim ersten Start nachfragen.
 
   Nötig sind Windows 10 oder 11 (64 Bit) oder ein 64-Bit-Linux und OpenGL 3.3.
+  Deutsch oder Englisch, je nach Sprache des Systems; in den Optionen lässt sie sich ändern.
 
 
 SO GEHT ES

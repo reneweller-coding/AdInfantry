@@ -8,6 +8,12 @@
 #include <raylib.h>
 
 #include <algorithm>
+#include <cstdlib>
+
+#if defined( _WIN32 )
+/// Windows' own; its header does not go together with raylib's.
+extern "C" __declspec( dllimport ) unsigned short __stdcall GetUserDefaultUILanguage( void );
+#endif
 
 #if defined( __ANDROID__ )
 #include <android/asset_manager.h>
@@ -23,6 +29,12 @@ extern "C" struct android_app *GetAndroidApp( void );
 
 namespace adinfantry
 {
+
+bool germanLocale( const std::string &locale )
+{
+    if ( locale.size() < 2 || ( locale[0] | 32 ) != 'd' || ( locale[1] | 32 ) != 'e' ) return false;
+    return locale.size() == 2 || locale[2] == '_' || locale[2] == '-' || locale[2] == '.' || locale[2] == '@';
+}
 
 #if defined( __ANDROID__ )
 
@@ -149,6 +161,15 @@ bool dataExists( const std::string &file )
     return a != nullptr;
 }
 
+bool systemSpeaksGerman()
+{
+    android_app *app = GetAndroidApp();
+    if ( !app || !app->config ) return false;
+    char language[3] = {};   // two letters, no end
+    AConfiguration_getLanguage( app->config, language );
+    return germanLocale( language );
+}
+
 std::string testOptions()
 {
     char value[PROP_VALUE_MAX] = {};
@@ -196,6 +217,20 @@ bool toBackground()
 bool dataExists( const std::string &file )
 {
     return FileExists( file.c_str() );
+}
+
+bool systemSpeaksGerman()
+{
+#if defined( _WIN32 )
+    return ( GetUserDefaultUILanguage() & 0x3ff ) == 0x07;   // LANG_GERMAN, of whatever country
+#else
+    for ( const char *name : { "LC_ALL", "LC_MESSAGES", "LANG" } )
+    {
+        const char *value = std::getenv( name );
+        if ( value && *value ) return germanLocale( value );
+    }
+    return false;
+#endif
 }
 
 std::string testOptions()

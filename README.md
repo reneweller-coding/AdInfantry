@@ -28,7 +28,7 @@ waiting. It does not even use the internet.
 | **[Android 8 or newer](https://github.com/reneweller-coding/AdInfantry/releases/download/v1.0.0/AdInfantry-1.0.0-android.apk)** | open the APK on the phone and allow the installation from this source; it is in no app store |
 
 The same packages are on **[itch.io](https://reneweller-coding.itch.io/ad-infantry)**. They need OpenGL 3.3 (Android: OpenGL ES 3.0). The
-Windows program is not code-signed, so SmartScreen may warn once ("More info", "Run anyway"). The game speaks English and German.
+Windows program is not code-signed, so SmartScreen may warn once ("More info", "Run anyway"). The game speaks English and German, as your system does; the options change it.
 
 <!-- video table -->
 ## The game

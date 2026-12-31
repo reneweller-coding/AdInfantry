@@ -12,7 +12,8 @@ STARTING
 
   Keep the folder "assets" (the music) beside the program. Nothing is installed.
   The program is not signed, so Windows may ask at the first start.
-  Needs 64-bit Windows 10 or 11 or a 64-bit Linux, and OpenGL 3.3. The language is chosen in the options.
+  Needs 64-bit Windows 10 or 11 or a 64-bit Linux, and OpenGL 3.3. English or German, as your system
+  speaks; the options change it.
 
 
 HOW TO PLAY

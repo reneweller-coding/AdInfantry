@@ -9,6 +9,7 @@
 #include "Deeds.h"
 #include "Governor.h"
 #include "Lang.h"
+#include "Platform.h"
 #include "Settings.h"
 #include "Texts.h"
 
@@ -933,6 +934,8 @@ void suiteSettings( const std::string &dir )
     check( b.m_endless[1][2].m_kills == 5000 && b.m_endless[1][2].m_wave == 9 && b.m_endless[0][2].m_kills == 0, "the endless records changed" );
     check( b.m_days.size() == size_t( KeptDays ) && b.day( 20270120, 1 ).m_kills == 2000 && b.day( 20270120, 1 ).m_time == 90 && b.day( 20270119, 2 ).m_wave == 4, "the daily runs changed", double( b.m_days.size() ) );
     check( b.day( 20270101, 2 ).m_kills == 0, "a day long gone is still there" );
+    check( germanLocale( "de" ) && germanLocale( "de_DE.UTF-8" ) && germanLocale( "de-AT" ) && germanLocale( "DE" ), "German is not known" );
+    check( !germanLocale( "" ) && !germanLocale( "C" ) && !germanLocale( "en_US.UTF-8" ) && !germanLocale( "den" ) && !germanLocale( "nl_DE" ), "taken for German" );
     // A file of version 0.1: its stars, equipment and records stay.
     {
         std::FILE *f = std::fopen( ( file + ".old" ).c_str(), "w" );

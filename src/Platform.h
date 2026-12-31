@@ -40,6 +40,12 @@ bool toBackground();
 /// @return the options a test gives an Android build, where there is no command line ("adb shell setprop debug.adinfantry ..."); else empty
 std::string testOptions();
 
+/// @param[in] locale a name such as "de_DE.UTF-8", "de-AT" or "en" @return it stands for German
+bool germanLocale( const std::string &locale );
+
+/// @return the system speaks German: the language of the first start, before anybody has chosen one
+bool systemSpeaksGerman();
+
 /// @return a data file is there, also inside an Android package
 bool dataExists( const std::string &file );
 
