@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace headcount
+namespace adinfantry
 {
 
 constexpr int Tiers = 5;   ///< red caps, orange, black, gold and crystal: 1, 4, 16, 64 and 256 hit points
@@ -188,4 +188,4 @@ SegmentS endlessSegment( int n, unsigned mods = 0 );
  */
 BarrierS endlessBarrier( int n );
 
-} // namespace headcount
+} // namespace adinfantry

@@ -15,7 +15,7 @@
 #include <map>
 #include <sstream>
 
-namespace headcount
+namespace adinfantry
 {
 
 namespace
@@ -251,7 +251,7 @@ bool SettingsS::load( const std::string &file )
 bool SettingsS::save( const std::string &file ) const
 {
     std::ostringstream out;
-    out << "# Headcount " << HEADCOUNT_VERSION << "\n";
+    out << "# Ad Infantry " << ADINFANTRY_VERSION << "\n";
     eachNumber( *this, [&out]( const std::string &key, const int &v, int, int )
     {
         if ( v != 0 || ( key.rfind( "tasks", 0 ) != 0 && key.rfind( "best", 0 ) != 0 && key.rfind( "march", 0 ) != 0 && key.rfind( "done", 0 ) != 0 ) ) out << key << "=" << v << "\n";
@@ -286,19 +286,19 @@ bool SettingsS::save( const std::string &file ) const
 std::string settingsFolder( const std::string &given )
 {
     std::string dir = given;
-    if ( dir.empty() && std::getenv( "HEADCOUNT_SETTINGS_DIR" ) ) dir = std::getenv( "HEADCOUNT_SETTINGS_DIR" );
+    if ( dir.empty() && std::getenv( "ADINFANTRY_SETTINGS_DIR" ) ) dir = std::getenv( "ADINFANTRY_SETTINGS_DIR" );
     if ( dir.empty() ) dir = appFolder();   // Android's place for it
     if ( dir.empty() )
     {
 #ifdef _WIN32
         wchar_t     *appdata = _wgetenv( L"APPDATA" );
         const auto   base = appdata ? std::filesystem::path( appdata ) : std::filesystem::path( "." );
-        const auto   u8 = ( base / "Headcount" ).u8string();
+        const auto   u8 = ( base / "AdInfantry" ).u8string();
         dir.assign( u8.begin(), u8.end() );
 #else
         const char *config = std::getenv( "XDG_CONFIG_HOME" );
         const char *home = std::getenv( "HOME" );
-        dir = config && *config ? std::string( config ) + "/headcount" : std::string( home ? home : "." ) + "/.config/headcount";
+        dir = config && *config ? std::string( config ) + "/adinfantry" : std::string( home ? home : "." ) + "/.config/adinfantry";
 #endif
     }
     std::error_code ec;
@@ -306,4 +306,4 @@ std::string settingsFolder( const std::string &given )
     return dir;
 }
 
-} // namespace headcount
+} // namespace adinfantry

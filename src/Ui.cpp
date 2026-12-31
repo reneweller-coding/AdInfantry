@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace headcount
+namespace adinfantry
 {
 
 namespace
@@ -190,4 +190,4 @@ std::string grouped( long long n )
     return n < 0 ? "-" + s : s;
 }
 
-} // namespace headcount
+} // namespace adinfantry

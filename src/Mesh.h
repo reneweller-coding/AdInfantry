@@ -12,7 +12,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace headcount
+namespace adinfantry
 {
 
 /// The parts the vertex shader moves (src/Shaders.h has the same numbers).
@@ -162,4 +162,4 @@ MeshBuilder bannerMesh();
 /// A bomb of the air strike.
 MeshBuilder bombMesh();
 
-} // namespace headcount
+} // namespace adinfantry

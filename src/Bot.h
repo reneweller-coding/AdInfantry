@@ -7,7 +7,7 @@
 
 #include "March.h"
 
-namespace headcount
+namespace adinfantry
 {
 
 /// How it plays: a practised player, a beginner who reacts late and misjudges, or somebody who does nothing.
@@ -58,4 +58,4 @@ private:
     bool         m_awake = true;   ///< whether a beginner notices the stone
 };
 
-} // namespace headcount
+} // namespace adinfantry

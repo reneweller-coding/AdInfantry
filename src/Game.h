@@ -14,7 +14,7 @@
 
 #include <string>
 
-namespace headcount
+namespace adinfantry
 {
 
 /// What the command line asks for.
@@ -27,6 +27,7 @@ struct LaunchS
     int         m_shots = 1;
     std::string m_page;             ///< title, levels, endless, daily, upgrades, options, help, help2, help3, help4, pause, cards, result, march, route, deeds, stats
     std::string m_sounds;           ///< folder for the sounds as WAV files
+    std::string m_film;             ///< films the run: the sound into this file, the pictures to the standard output (Film.h)
     int         m_level = 0;        ///< start this level at once
     int         m_grade = -1;
     bool        m_endless = false;
@@ -195,4 +196,4 @@ private:
 /// @return the program runs on a Steam Deck
 bool onSteamDeck();
 
-} // namespace headcount
+} // namespace adinfantry

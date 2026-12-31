@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace headcount
+namespace adinfantry
 {
 
 /// What the vertex shader gets per figure.
@@ -113,7 +113,7 @@ private:
     std::map<char, Rectangle> m_glyphPlace;
     std::map<char, float>     m_glyphWidth;
     int      m_triangles = 0;
-#if defined( HEADCOUNT_GLES )
+#if defined( ADINFANTRY_GLES )
     bool     m_timed = false;            ///< the timer queries work (an extension there)
 #else
     bool     m_timed = true;
@@ -135,4 +135,4 @@ private:
 /// @return the ground's height at x: the lane, the kerbs, the lower channels
 float groundAt( float x );
 
-} // namespace headcount
+} // namespace adinfantry

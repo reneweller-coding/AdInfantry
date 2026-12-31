@@ -5,7 +5,7 @@
  */
 #pragma once
 
-namespace headcount
+namespace adinfantry
 {
 
 /// 0 German, 1 English.
@@ -17,4 +17,4 @@ inline const char *L( const char *de, const char *en )
     return g_language == 0 ? de : en;
 }
 
-} // namespace headcount
+} // namespace adinfantry

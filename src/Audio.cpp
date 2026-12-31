@@ -12,13 +12,13 @@
 #include <cstring>
 #include <functional>
 
-namespace headcount
+namespace adinfantry
 {
 
 namespace
 {
 
-constexpr int   Rate = 44100;
+constexpr int   Rate = int( Audio::Rate );
 constexpr float Tau  = 6.2831853f;
 
 /// Noise, filters and envelopes for one sound.
@@ -132,8 +132,11 @@ std::vector<float> tune( const std::vector<std::pair<float, float>> &notes, floa
 void Audio::add( SoundE which, const std::vector<float> &samples, int voices, float gap )
 {
     VoiceS &v = m_voices[int( which )];
-    v.m_all.push_back( soundOf( samples ) );
-    for ( int i = 1; i < voices; i++ ) v.m_all.push_back( LoadSoundAlias( v.m_all[0] ) );
+    if ( !m_offline )
+    {
+        v.m_all.push_back( soundOf( samples ) );
+        for ( int i = 1; i < voices; i++ ) v.m_all.push_back( LoadSoundAlias( v.m_all[0] ) );
+    }
     v.m_gap = gap;
     if ( m_raw.size() <= size_t( which ) ) m_raw.resize( size_t( which ) + 1 );
     m_raw[size_t( which )] = samples;
@@ -142,7 +145,7 @@ void Audio::add( SoundE which, const std::vector<float> &samples, int voices, fl
 void Audio::init( const std::string &musicDir )
 {
     m_dir = musicDir;
-    if ( !IsAudioDeviceReady() ) return;
+    if ( !m_offline && !IsAudioDeviceReady() ) return;
     m_ready = true;
     add( SoundE::SHOT, Maker( 0.11f, 1 ).hiss( 0, 700, 5200, 0.0005f, 0.016f, 1.0f ).tone( 0, 620, 150, 0.014f, 0.022f, 0.5f ).done( 0.5f ), 10, 0.032f );
     add( SoundE::MINIGUN, Maker( 0.13f, 2 ).hiss( 0, 400, 4200, 0.0005f, 0.022f, 1.0f ).tone( 0, 420, 90, 0.016f, 0.03f, 0.8f ).done( 0.55f ), 10, 0.036f );
@@ -226,7 +229,7 @@ void Audio::init( const std::string &musicDir )
             const float w = float( i ) / float( k );
             loop[i] = loop[i] * std::sqrt( w ) + raw[n + i] * std::sqrt( 1.0f - w );
         }
-        m_march = soundOf( loop );
+        if ( !m_offline ) m_march = soundOf( loop );
         m_raw.push_back( loop );
     }
 }
@@ -248,7 +251,7 @@ void Audio::shutdown()
         if ( !v.m_all.empty() ) UnloadSound( v.m_all[0] );
         v.m_all.clear();
     }
-    UnloadSound( m_march );
+    if ( !m_offline ) UnloadSound( m_march );
     m_ready = false;
 }
 
@@ -263,8 +266,14 @@ void Audio::play( SoundE which, float volume, float pitch, float x )
 {
     if ( !m_ready || m_soundVolume <= 0.0f ) return;
     VoiceS &v = m_voices[int( which )];
-    if ( v.m_all.empty() || v.m_wait > 0.0f ) return;
+    if ( ( v.m_all.empty() && !m_offline ) || v.m_wait > 0.0f ) return;
     v.m_wait = v.m_gap;
+    if ( m_offline )
+    {
+        const float right = 0.5f + 0.028f * std::min( std::max( x, -10.0f ), 10.0f ), level = 1.3f * volume * m_soundVolume;
+        m_takes.push_back( { size_t( which ), 0.0, pitch, level * std::sqrt( 1.0f - right ), level * std::sqrt( right ) } );
+        return;
+    }
     Sound &s = v.m_all[v.m_next];
     v.m_next = ( v.m_next + 1 ) % v.m_all.size();
     SetSoundVolume( s, volume * m_soundVolume );
@@ -361,6 +370,7 @@ void Audio::update( float dt, float crowd )
     for ( VoiceS &v : m_voices ) v.m_wait -= dt;
     m_streakTime -= dt;
     m_marchLevel += ( crowd - m_marchLevel ) * std::min( 1.0f, 3.0f * dt );
+    if ( m_offline ) return;
     if ( m_marchLevel > 0.01f && !IsSoundPlaying( m_march ) ) PlaySound( m_march );
     SetSoundVolume( m_march, 0.6f * m_marchLevel * m_soundVolume );
 
@@ -392,6 +402,39 @@ void Audio::update( float dt, float crowd )
     }
 }
 
+void Audio::initOffline()
+{
+    m_offline = true;
+    init( "" );
+}
+
+void Audio::pull( float *out, unsigned frames )
+{
+    if ( !m_offline ) return;
+    for ( TakeS &t : m_takes )
+    {
+        const std::vector<float> &raw = m_raw[t.m_raw];
+        for ( unsigned i = 0; i < frames && t.m_at + 1.0 < double( raw.size() ); i++, t.m_at += t.m_step )
+        {
+            const size_t k = size_t( t.m_at );
+            const float  w = float( t.m_at - double( k ) ), v = raw[k] + ( raw[k + 1] - raw[k] ) * w;
+            out[2 * i] += v * t.m_left;
+            out[2 * i + 1] += v * t.m_right;
+        }
+    }
+    std::erase_if( m_takes, [this]( const TakeS &t ) { return t.m_at + 1.0 >= double( m_raw[t.m_raw].size() ); } );
+    // The crowd's march, a loop.
+    const std::vector<float> &loop = m_raw.back();
+    const float               level = m_marchLevel > 0.01f ? 0.42f * m_marchLevel * m_soundVolume : 0.0f;
+    for ( unsigned i = 0; i < frames; i++, m_marchAt += 1.0 )
+    {
+        if ( m_marchAt >= double( loop.size() ) ) m_marchAt = 0.0;
+        const float v = loop[size_t( m_marchAt )] * level;
+        out[2 * i] += v;
+        out[2 * i + 1] += v;
+    }
+}
+
 void Audio::write( const std::string &dir )
 {
     static const char *const Names[] = { "shot", "minigun", "cannon", "pop", "brute", "ding", "big_gate", "bad_gate", "rapid", "clank", "break", "boom", "whistle", "ready",
@@ -405,4 +448,4 @@ void Audio::write( const std::string &dir )
     }
 }
 
-} // namespace headcount
+} // namespace adinfantry

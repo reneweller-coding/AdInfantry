@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace headcount
+namespace adinfantry
 {
 
 namespace
@@ -605,4 +605,4 @@ void Effects::update( float dt )
     std::erase_if( m_rise, []( const RiseS &r ) { return r.m_age > 1.1f; } );
 }
 
-} // namespace headcount
+} // namespace adinfantry

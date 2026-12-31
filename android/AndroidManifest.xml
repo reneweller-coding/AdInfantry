@@ -2,12 +2,12 @@
 <!-- A NativeActivity with a small Java class (MainActivity.java); the game is lib/<abi>/libmain.so, raylib's android_main
      calls main(). tools/build_android.ps1 adds the version (from CMakeLists.txt) and, for tests, the debug flag. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-          package="de.headcount.game">
+          package="de.adinfantry.game">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <application android:label="Headcount"
+    <application android:label="Ad Infantry"
                  android:icon="@mipmap/ic_launcher"
                  android:hasCode="true"
                  android:allowBackup="true"
@@ -15,8 +15,8 @@
                  android:appCategory="game"
                  android:theme="@style/GameTheme">
         <!-- Landscape, either way round. configChanges: a new size or a keyboard keeps the activity. -->
-        <activity android:name="de.headcount.game.MainActivity"
-                  android:label="Headcount"
+        <activity android:name="de.adinfantry.game.MainActivity"
+                  android:label="Ad Infantry"
                   android:exported="true"
                   android:launchMode="singleTask"
                   android:screenOrientation="sensorLandscape"

@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace headcount
+namespace adinfantry
 {
 
 /// The pictures of the sprite sheet, 4 x 4.
@@ -99,4 +99,4 @@ private:
     uint32_t   m_state = 1234567u;
 };
 
-} // namespace headcount
+} // namespace adinfantry

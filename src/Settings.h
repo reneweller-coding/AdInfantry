@@ -9,7 +9,7 @@
 
 #include <string>
 
-namespace headcount
+namespace adinfantry
 {
 
 constexpr int MaxLevels  = 40;
@@ -120,10 +120,10 @@ struct SettingsS
 };
 
 /**
- * @brief The folder for settings: --settings-dir, HEADCOUNT_SETTINGS_DIR, else %APPDATA%\Headcount or ~/.config/headcount.
+ * @brief The folder for settings: --settings-dir, ADINFANTRY_SETTINGS_DIR, else %APPDATA%\AdInfantry or ~/.config/adinfantry.
  * @param[in] given the command line's choice, empty for none
  * @return the folder; it is made when missing
  */
 std::string settingsFolder( const std::string &given );
 
-} // namespace headcount
+} // namespace adinfantry

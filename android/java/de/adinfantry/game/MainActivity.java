@@ -1,4 +1,4 @@
-package de.headcount.game;
+package de.adinfantry.game;
 
 import android.app.NativeActivity;
 import android.content.ClipData;
@@ -80,7 +80,7 @@ public class MainActivity extends NativeActivity {
             @Override
             public void run() {
                 ClipboardManager c = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                if (c != null) c.setPrimaryClip(ClipData.newPlainText("Headcount", text));
+                if (c != null) c.setPrimaryClip(ClipData.newPlainText("Ad Infantry", text));
             }
         });
     }

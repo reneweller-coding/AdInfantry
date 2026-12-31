@@ -18,7 +18,7 @@
 #include <cstdio>
 #include <thread>
 
-namespace headcount
+namespace adinfantry
 {
 
 namespace
@@ -1027,7 +1027,7 @@ void suiteDeeds( const std::string &dir )
     // The text of the daily run.
     g_language = 0;
     const std::string text = dailyText( 20261230, { 2345, 221, 14 }, 1 ), two = dailyText( 20261230, { 2345, 221, 14 }, 2 );
-    check( text.rfind( "Headcount 30.12.2026: Welle 14\n2.345 Gegner in 3:41  (", 0 ) == 0 && text.back() == ')', "the daily run's text" );
+    check( text.rfind( "Ad Infantry 30.12.2026: Welle 14\n2.345 Gegner in 3:41  (", 0 ) == 0 && text.back() == ')', "the daily run's text" );
     check( two.find( "Welle 14 zu zweit\n" ) != std::string::npos, "the daily run's text for two" );
     g_language = before;
 }
@@ -1302,4 +1302,4 @@ int printPar( int only, int seeds )
     return 0;
 }
 
-} // namespace headcount
+} // namespace adinfantry

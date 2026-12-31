@@ -7,6 +7,7 @@
 
 #include "Assets.h"
 #include "Deeds.h"
+#include "Film.h"
 #include "Lang.h"
 #include "Platform.h"
 #include "Rumble.h"
@@ -21,7 +22,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace headcount
+namespace adinfantry
 {
 
 namespace
@@ -611,9 +612,12 @@ void Game::drawTitle()
     const float w = uiWidth();
     DrawRectangleGradientH( -int( uiLeft() ), 0, int( 0.62f * float( GetScreenWidth() ) ), GetScreenHeight(), Fade( Ink, 0.82f ), Fade( Ink, 0.0f ) );
     const float swing = 3.0f * std::sin( 1.4f * m_clock );
-    write( "HEAD", 64.0f, 70.0f + swing, 118.0f, Blue );
-    write( "COUNT", 64.0f + textWidth( "HEAD", 118.0f ) + 4.0f, 70.0f - swing, 118.0f, Red );
-    write( L( "Einer gegen zwanzigtausend.", "One against twenty thousand." ), 70.0f, 192.0f, 25.0f, Paper, AlignE::LEFT, 0.8f );
+    // AD on a yellow label like the ones on advertisements (tools/art.py draws the same for the shops).
+    const float label = textWidth( "AD", 100.0f ) + 36.0f;
+    panel( 64.0f, 78.0f + swing, label, 102.0f, Color{ 255, 200, 40, 255 }, 20.0f, Ink, 7.0f );
+    write( "AD", 64.0f + 0.5f * label, 78.0f + swing, 100.0f, Ink, AlignE::CENTER, 0.0f );
+    write( "INFANTRY", 64.0f + label + 14.0f, 70.0f - swing, 118.0f, Blue );
+    write( L( "Du kennst die Werbung. Das hier ist das Spiel.", "You've seen the ad. This is the game." ), 70.0f, 192.0f, 25.0f, Paper, AlignE::LEFT, 0.8f );
     const char *const items[] = { L( "Feldzug", "Campaign" ), L( "Durchmarsch", "The march" ), L( "Endlos", "Endless" ), L( "Tageslauf", "Daily run" ), L( "Ausrüstung", "Equipment" ), L( "Erfolge", "Achievements" ),
                                   L( "So geht's", "How to play" ), L( "Optionen", "Options" ), L( "Beenden", "Quit" ) };
     const int         n = m_touch ? 8 : 9;   // a phone's app is left by the system's own button
@@ -664,7 +668,7 @@ void Game::drawTitle()
     }
     star( w - 150.0f, 48.0f, 17.0f, true );
     write( std::to_string( m_settings.starsWon() ), w - 124.0f, 31.0f, 34.0f, Gold );
-    write( std::string( "Version " ) + HEADCOUNT_VERSION, w - 24.0f, 690.0f, 16.0f, Fade( Paper, 0.6f ), AlignE::RIGHT, 0.5f );
+    write( std::string( "Version " ) + ADINFANTRY_VERSION, w - 24.0f, 690.0f, 16.0f, Fade( Paper, 0.6f ), AlignE::RIGHT, 0.5f );
 }
 
 void Game::drawGrades( float y )
@@ -1706,7 +1710,13 @@ int Game::run()
     const unsigned char *font = embeddedAsset( "Barlow-SemiBold.ttf", &bytes );
     uiInit( font, bytes );
     if ( !m_renderer.init( font, bytes ) ) return 3;
-    m_audio.init( assetsDir() + "/music" );
+    Film film;
+    if ( m_launch.m_film.empty() ) m_audio.init( assetsDir() + "/music" );
+    else
+    {
+        if ( !film.open( m_launch.m_film ) ) return 4;
+        m_audio.initOffline();
+    }
     if ( !m_launch.m_sounds.empty() )
     {
         m_audio.write( m_launch.m_sounds );
@@ -1849,6 +1859,7 @@ int Game::run()
         }
         // As high as the frame rate allows: judged by the picture's time and by the work in it.
         rlDrawRenderBatchActive();
+        if ( film.active() ) film.frame( m_audio );
         const float work = std::max( float( GetTime() - begun ), m_renderer.gpuTime() );
         EndDrawing();
         if ( m_settings.m_graphics > 2 && !m_launch.m_hidden && !m_launch.m_driven )
@@ -1867,4 +1878,4 @@ int Game::run()
     return 0;
 }
 
-} // namespace headcount
+} // namespace adinfantry

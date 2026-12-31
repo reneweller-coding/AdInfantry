@@ -1,13 +1,13 @@
-HEADCOUNT @VERSION@
-A squad of blues against a canyon full of reds: collect gates, shoot barriers, survive.
+AD INFANTRY @VERSION@
+You've seen the ad. This is the game: a squad of blues against a canyon full of reds.
 
 
 STARTING
 
-  Windows:     unpack the whole folder, then start Headcount.exe.
-  Linux:       unpack the whole folder, then start ./Headcount.
-  Steam Deck:  unpack in desktop mode and add Headcount as a non-Steam game.
-  Android:     copy Headcount-@VERSION@-android.apk to the phone and tap it there. Android asks whether the app you
+  Windows:     unpack the whole folder, then start AdInfantry.exe.
+  Linux:       unpack the whole folder, then start ./AdInfantry.
+  Steam Deck:  unpack in desktop mode and add AdInfantry as a non-Steam game.
+  Android:     copy AdInfantry-@VERSION@-android.apk to the phone and tap it there. Android asks whether the app you
                open the file with may install something. Android 8 or newer.
 
   Keep the folder "assets" (the music) beside the program. Nothing is installed.
@@ -88,8 +88,14 @@ GRAPHICS
   "Automatic" leaves out details as soon as the frame rate drops and brings them back when there is room again.
 
 
+LICENCE
+
+  Ad Infantry is free and open source (MIT License, LICENSE.txt). CREDITS.txt says what it is made with.
+  Source code and new versions: https://github.com/reneweller-coding/AdInfantry
+
+
 SAVED GAME
 
-  Windows:     %APPDATA%\Headcount
-  Linux/Deck:  ~/.config/headcount
+  Windows:     %APPDATA%\AdInfantry
+  Linux/Deck:  ~/.config/adinfantry
   Android:     inside the app; uninstalling it deletes it

@@ -14,7 +14,7 @@ import threading
 import time
 
 root = os.path.dirname( os.path.dirname( os.path.abspath( __file__ ) ) )
-exe = os.environ.get( "HEADCOUNT_EXE", os.path.join( root, "bin", "msvc", "Headcount.exe" ) )
+exe = os.environ.get( "ADINFANTRY_EXE", os.path.join( root, "bin", "msvc", "AdInfantry.exe" ) )
 user = ctypes.WinDLL( "user32" )
 ctypes.WinDLL( "shcore" ).SetProcessDpiAwareness( 2 )   # else Windows scales the finger's place
 user.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
@@ -48,7 +48,7 @@ class Game:
             user.GetWindowThreadProcessId( h, ctypes.byref( pid ) )
             name = ctypes.create_unicode_buffer( 64 )
             user.GetWindowTextW( h, name, 64 )
-            if pid.value == self.p.pid and name.value == "Headcount":
+            if pid.value == self.p.pid and name.value == "Ad Infantry":
                 self.window = h
                 self.shown = bool( user.IsWindowVisible( h ) )
             return True
@@ -267,7 +267,7 @@ def two( folder ):
         time.sleep( 0.6 )
         g.press( "RIGHT" )
         g.press( "ENTER" )
-        check( g.copied.startswith( "Headcount 30.12.2026: Welle " ) and g.state["page"] == "result", f"its text can be copied ({g.copied})" )
+        check( g.copied.startswith( "Ad Infantry 30.12.2026: Welle " ) and g.state["page"] == "result", f"its text can be copied ({g.copied})" )
         g.press( "ESC" )
         check( g.wait( 2, page = "daily" ), "back to its page" )
         check( "day_20261230_solo_kills" in text( folder ), "the day's result is kept" )

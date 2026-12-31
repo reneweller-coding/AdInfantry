@@ -11,7 +11,7 @@
 
 #include <algorithm>
 
-namespace headcount
+namespace adinfantry
 {
 
 const char *deedName( DeedE deed )
@@ -236,4 +236,4 @@ std::vector<StatLineS> statLines( const SettingsS &s )
              { L( "Tageslauf gespielt an Tagen", "Days with a daily run" ), grouped( std::max<long long>( s.m_stat[int( StatE::DAYS )], (long long)s.m_days.size() ) ) } };
 }
 
-} // namespace headcount
+} // namespace adinfantry

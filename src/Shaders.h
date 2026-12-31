@@ -5,7 +5,7 @@
  */
 #pragma once
 
-namespace headcount
+namespace adinfantry
 {
 
 /// Light, shadow and haze, shared by everything that is lit. No branches on uniforms that change every frame.
@@ -318,4 +318,4 @@ void main()
 }
 )";
 
-} // namespace headcount
+} // namespace adinfantry

@@ -1,87 +1,74 @@
-# Headcount
+<h1 align="center"><img src="docs/logo.png" width="720" alt="AD INFANTRY" /></h1>
 
-Ein Gate-Shooter für Windows, das Steam Deck und Android: Ein Trupp blauer Spielzeugsoldaten steht am Ende einer Schlucht, aus der
-Tausende Rote anrücken. Links laufen Tore mit neuen Kameraden vorbei, rechts steht eine Sperre mit Lebenspunkten vor den
-großen Toren, in der Mitte kommt die Masse. Geschossen wird von allein; entschieden wird, wo man wann steht.
+<p align="center">
+<a href="https://reneweller-coding.itch.io/ad-infantry"><b>itch.io</b></a> ·
+<a href="https://github.com/reneweller-coding/AdInfantry/releases/latest"><b>Download</b></a> ·
+<!-- videos -->
+<a href="LICENSE">MIT</a>
+</p>
 
-![Level 2: Rote Flut](docs/rote-flut.jpg)
-![Der Riese wirft einen Felsen](docs/riese.jpg)
-![Der Eisriese friert Tore ein](docs/eis.jpg)
-![Der Feuerriese legt eine Feuerspur](docs/feuer.jpg)
-![Durchmarsch: drei Wege zur nächsten Etappe](docs/weg.jpg)
-![Zu zweit an einem Gerät](docs/zu-zweit.jpg)
-![Kartenwahl im Endlosmodus](docs/karten.jpg)
-![Auf dem Handy: Pause oben links, Luftschlag unten rechts](docs/handy.jpg)
+You've seen the ad: a handful of little soldiers, blue gates with numbers on them, and a red crowd that fills the whole street. Then
+you installed the thing, and it was about building a castle.
 
-C++20 auf raylib 5.5 und OpenGL 3.3 (Android: OpenGL ES 3.0). Figuren, Mauern und Geräusche werden im Programm berechnet; außer der Schrift und der
-Musik gibt es keine Dateien. „Headcount“ ist ein Arbeitstitel.
+**This is the game from the ad.** You run left and right, the squad shoots by itself, and thousands of reds come down the canyon.
+Gates on the left bring comrades one after the other, big ones wait behind a barrier on the right, the crowd comes down the middle,
+and you can only be in one place.
 
-- 20 Level in vier Welten (Schlucht, Wüste, Gletscher, Glut) mit 4.000 bis 40.000 Gegnern, je drei Sterne für Sieg, wenige Gefallene und eine Aufgabe
-- Durchmarsch: fünf Etappen mit demselben Trupp, dazwischen einer von drei Wegen
-- Endlosmodus mit Kartenwahl nach jeder Welle, Tageslauf mit wechselnden Sonderregeln und kopierbarem Ergebnis, zu zweit an einem Gerät
-- drei Schwierigkeitsgrade mit eigenen Sternen und Bestwerten
-- vier Riesen mit eigenen Regeln (Stein, Sand, Eis, Feuer), Schildträger, Ausbrecher in den Seitenkanälen, Pulverfässer, Stahltüren
-- Doppeltore, Scharfschützen, Flammenwerfer, Sanitäter, Schnellfeuer, Luftschlag, Ausrüstung für gewonnene Sterne
-- Grafikstufe von Hand oder automatisch nach der Bildrate
-- 24 Erfolge und eine Statistik
-- Tastatur, Gamepad, Maus und Finger; Deutsch und Englisch
+**Windows, Linux, the Steam Deck and Android**, free and open source under the MIT License. No ads, no purchases, no account, no
+waiting. It does not even use the internet.
 
-## Bauen
+![The red flood](docs/shots/flood.jpg)
 
-| Was | Befehl |
-| --- | --- |
-| einrichten (einmal) | `cmake --preset msvc` |
-| Windows | `bash tools/build.sh` oder `cmake --build --preset msvc`; das Spiel liegt dann in `bin/msvc` |
-| Linux / Steam Deck | `MSYS_NO_PATHCONV=1 wsl -d Ubuntu-22.04 -- bash /mnt/g/Tools/Games/Headcount/tools/build_linux.sh` |
-| Android | `tools\build_android.ps1` (PowerShell; ohne Gradle, Werkzeuge in `C:\Android-Buildtools`); das Paket liegt dann in `bin/android` |
-| Pakete nach `dist/` | `python tools/pack.py` |
-| Icon | `python tools/make_icon.py` |
-| Musik | `tools/make_music.py` (ACE-Step über den AudioGenerator, siehe Kopf der Datei) |
+## Download
 
-## Prüfen
+| | |
+|---|---|
+| **[Windows 10 and 11](https://github.com/reneweller-coding/AdInfantry/releases/download/v1.0.0/AdInfantry-1.0.0-windows-x64.zip)** | unpack the folder anywhere and start `AdInfantry.exe` |
+| **[Linux and Steam Deck](https://github.com/reneweller-coding/AdInfantry/releases/download/v1.0.0/AdInfantry-1.0.0-linux-x86_64.tar.gz)** | unpack and start `AdInfantry`; x86-64 with glibc 2.35 or newer. On the Deck add it to Steam as a non-Steam game |
+| **[Android 8 or newer](https://github.com/reneweller-coding/AdInfantry/releases/download/v1.0.0/AdInfantry-1.0.0-android.apk)** | open the APK on the phone and allow the installation from this source; it is in no app store |
 
-| Was | Befehl |
-| --- | --- |
-| Regeln, Masse, Bildraten, alle Level in allen Graden | `ctest --preset msvc -j 10` |
-| Menüs und Steuerung mit echten Tasten, verstecktes Fenster | `python tools/drive.py` |
-| Bildzeiten | `python tools/bench.py` |
-| Handyseiten am Rechner, die Maus ist der Finger | `Headcount.exe --touch --inset 80 --size 1560x720` |
-| Grafik der Android-Fassung ohne Handy (OpenGL ES unter Linux) | `tools/build_gles.sh`, siehe Kopf der Datei |
-| Android-Fassung mit Startoptionen | `adb shell setprop debug.headcount "'--level 5 --skip 20'"`, danach die App neu starten |
-| Bilder | `python tools/shots.py ORDNER name="--level 6 --demo --skip 25 --shot-at 1"` |
+The same packages are on **[itch.io](https://reneweller-coding.itch.io/ad-infantry)**. They need OpenGL 3.3 (Android: OpenGL ES 3.0). The
+Windows program is not code-signed, so SmartScreen may warn once ("More info", "Run anyway"). The game speaks English and German.
 
-Alles, was die Grafikkarte braucht, läuft über `python ../gpu_card.py run --label "..." -- ...`. Testläufe zeigen kein
-Fenster und fassen den Spielstand nicht an.
+<!-- video table -->
+## The game
 
-## Schwierigkeit
+- **Campaign:** 20 levels in four worlds (canyon, desert, glacier, embers) against 4,000 to 40,000 reds, three stars each: for the
+  victory, for few fallen and for a task.
+- **The march:** five stages in a row with the same squad. Whoever falls is missing in the next one; in between you choose one of
+  three ways, and nearly each has a catch.
+- **Endless:** wave after wave, and after each one you choose one of three cards.
+- **Daily run:** another course every day with two special rules, the same for everybody; your result can be copied as a short text.
+- **Two players** on one device: one collects gates, the other holds the middle. A beaten squad returns when the other one collects
+  gates for it. Works with one keyboard, one or two gamepads, or both halves of a phone.
+- **Four giants:** the stone one throws rocks, the sand one dives, the ice one freezes your gates, and the fire one lays a burning trail
+  the reds burn in as well.
+- **Choices at a run:** double gates of which only one counts, sharpshooters, flamethrowers and medics, powder barrels in the thick
+  of the crowd, shield bearers, runners in the side channels, an air strike for when it gets tight.
+- **Three grades**, one or two players: every level was measured with computer players, so each can be won, and "hard" means it.
+- Equipment for the stars you win, 24 achievements, statistics.
 
-Kein Wert ist geraten: `tools/tune.sh` sucht für jedes Level die Stärke der Kolonne, bei der ein mittelmäßiger und ein guter
-Computerspieler gerade noch gewinnen. Daraus folgen die Grade: Leicht liegt bei der Hälfte der Grenze des
-mittelmäßigen, Normal bei 82 %, Schwer bei 88 % der Grenze des guten; zu zweit kommt der gemessene Faktor für zwei Spieler
-dazu. `tools/par.sh` misst danach Gefallene und Aufgaben; daraus werden die Bedingungen für den zweiten und dritten Stern.
-`tools/put_limits.py` trägt beides in `src/Level.cpp` ein.
+Keyboard, gamepad, mouse or a finger. No button-mashing: moving is all there is.
 
-Der Durchmarsch wird Etappe für Etappe gemessen: `Headcount --march-tune` sucht die Stärke, bei der neun von zehn
-Computerspielern durchkommen, mit den Trupps, die dort wirklich ankommen; die Werte stehen in `src/March.cpp`.
-`Headcount --march-par` spielt danach ganze Märsche und vergleicht die Wege. Wer an den Regeln in `src/World.cpp` dreht, misst neu.
+## Pictures
 
-## Aufbau
+| | |
+|:---:|:---:|
+| ![The stone giant](docs/shots/stone.jpg) | ![The ice giant](docs/shots/ice.jpg) |
+| The stone giant: the red circle shows where the rock will land | The ice giant freezes the gates |
+| ![The fire giant](docs/shots/fire.jpg) | ![Two players](docs/shots/two.jpg) |
+| The fire giant and his trail | Two squads, one crowd |
+| ![Three ways](docs/shots/route.jpg) | ![Three cards](docs/shots/cards.jpg) |
+| The march: three ways to the next stage | Endless: one of three cards |
+| ![On a phone](docs/shots/phone.jpg) | ![The title](docs/shots/title.jpg) |
+| On a phone: one finger leads the squad | The title page |
 
-| Datei | Inhalt |
-| --- | --- |
-| `src/World` | die Regeln: Trupp, Kugeln, Masse, Tore, Riesen; ohne Fenster lauffähig |
-| `src/Level` | die Level, die Grade, der endlose Modus, der Tageslauf |
-| `src/March`, `src/GameMarch.cpp` | der Durchmarsch: Etappen, Wege, Seiten |
-| `src/Deeds`, `src/GameDeeds.cpp` | Erfolge, Statistik, Text zum Tageslauf |
-| `src/Platform`, `android/` | was auf dem Handy anders ist |
-| `src/Texts` | Namen und Bilder der Karten, Aufgaben, Sonderregeln |
-| `src/Governor` | die automatische Grafikstufe |
-| `src/Bot`, `src/Sim` | Computerspieler, Prüfungen und Messungen |
-| `src/Renderer`, `src/Shaders.h`, `src/Mesh`, `src/Stones` | Bild: Instanzen in drei Detailstufen, Schatten, berechnetes Mauerwerk |
-| `src/Effects`, `src/Audio`, `src/Rumble` | Partikel, Töne, Rütteln |
-| `src/Game`, `src/Ui`, `src/Settings` | Seiten, Eingabe, Anzeige, Spielstand |
+## How it is made
 
-`keys/` ist nicht im Repository: Dort liegt der Schlüssel, mit dem das Android-Paket signiert wird. Mit einem anderen Schlüssel
-lässt sich eine neue Fassung nicht über die alte installieren; dann ist der Spielstand auf dem Handy weg.
+C++20 on [raylib](https://www.raylib.com). Every figure, every wall and every sound is computed when the program starts; the crowd is drawn
+as instances in three levels of detail, so tens of thousands walk at once. Only the typeface and the music are files. How to build and
+change it, and how the difficulty is measured: **[DEVELOPMENT.md](DEVELOPMENT.md)**.
 
-Schrift: Barlow (SIL Open Font License, `assets/fonts/Barlow-OFL.txt`).
+The music was generated locally with ACE-Step 1.5; the icon and the title pictures were painted locally with FLUX.2 [dev]. The typeface is
+Barlow (SIL Open Font License). All licences: **[CREDITS](package/CREDITS.txt)**. The game has nothing to do with the games and the companies
+whose advertisements gave the idea.

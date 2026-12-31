@@ -7,7 +7,7 @@
 
 #include <string>
 
-namespace headcount
+namespace adinfantry
 {
 
 /// Pixels at each edge of the screen the system may cover (a camera's cut-out, the gesture bar).
@@ -37,10 +37,10 @@ void vibrate( float strength, float seconds );
 /// The back key on the title page: Android puts the game away. @return false on a desktop
 bool toBackground();
 
-/// @return the options a test gives an Android build, where there is no command line ("adb shell setprop debug.headcount ..."); else empty
+/// @return the options a test gives an Android build, where there is no command line ("adb shell setprop debug.adinfantry ..."); else empty
 std::string testOptions();
 
 /// @return a data file is there, also inside an Android package
 bool dataExists( const std::string &file );
 
-} // namespace headcount
+} // namespace adinfantry

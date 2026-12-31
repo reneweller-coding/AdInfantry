@@ -11,7 +11,7 @@
 #include <raymath.h>
 #include <rlgl.h>
 
-#if defined( HEADCOUNT_GLES )
+#if defined( ADINFANTRY_GLES )
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #define GL_TIME_ELAPSED 0x88BF   // GL_EXT_disjoint_timer_query
@@ -24,7 +24,7 @@
 #include <cstddef>
 #include <cstdio>
 
-namespace headcount
+namespace adinfantry
 {
 
 /// The light and the colours of a world.
@@ -112,7 +112,7 @@ unsigned uploadPicture( const PictureS &p )
     return t;
 }
 
-#if defined( HEADCOUNT_GLES )
+#if defined( ADINFANTRY_GLES )
 using QueryResultF = void ( * )( GLuint, GLenum, GLuint64 * );
 QueryResultF g_queryResult = nullptr;   ///< where the extension exists
 #endif
@@ -120,7 +120,7 @@ QueryResultF g_queryResult = nullptr;   ///< where the extension exists
 /// The nanoseconds a finished timer query measured.
 void queryResult( unsigned query, GLuint64 *nanos )
 {
-#if defined( HEADCOUNT_GLES )
+#if defined( ADINFANTRY_GLES )
     g_queryResult( query, GL_QUERY_RESULT, nanos );
 #else
     glGetQueryObjectui64v( query, GL_QUERY_RESULT, nanos );
@@ -145,7 +145,7 @@ unsigned Renderer::program( const char *name, const char *vs, const char *fs )
     {
         const size_t at = source.find( "//LIGHT" );
         if ( at != std::string::npos ) source.replace( at, 7, LightGlsl );
-#if defined( HEADCOUNT_GLES )
+#if defined( ADINFANTRY_GLES )
         // The same text as GLSL ES 3.00, which wants to be told how exact everything is.
         const std::string desktop = "#version 330";
         source.replace( source.find( desktop ), desktop.size(), "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler2DShadow;" );
@@ -486,7 +486,7 @@ bool Renderer::init( const unsigned char *font, int fontSize )
     glBindVertexArray( 0 );
     glBindBuffer( GL_ARRAY_BUFFER, 0 );
     glGenFramebuffers( 1, &m_shadowFbo );
-#if defined( HEADCOUNT_GLES )
+#if defined( ADINFANTRY_GLES )
     int extensions = 0;
     glGetIntegerv( GL_NUM_EXTENSIONS, &extensions );
     for ( int i = 0; i < extensions; i++ )
@@ -1432,4 +1432,4 @@ void Renderer::draw( const World &world, const Effects &effects, const ViewS &vi
     rlSetBlendMode( RL_BLEND_ALPHA );   // makes rlgl set its own blending again
 }
 
-} // namespace headcount
+} // namespace adinfantry

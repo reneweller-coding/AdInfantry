@@ -10,7 +10,7 @@
 
 #include <vector>
 
-namespace headcount
+namespace adinfantry
 {
 
 constexpr int Stages = 5;
@@ -75,4 +75,4 @@ void arrive( MarchS &march, const World &world );
 /// @return the factor on the hit points of a stage 1 .. Stages, measured (--sim --tune-march)
 float &marchHard( int players, GradeE grade, int stage );
 
-} // namespace headcount
+} // namespace adinfantry

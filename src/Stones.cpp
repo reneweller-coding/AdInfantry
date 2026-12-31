@@ -10,7 +10,7 @@
 #include <random>
 #include <thread>
 
-namespace headcount
+namespace adinfantry
 {
 
 namespace
@@ -161,4 +161,4 @@ void layStones( int size, const MasonryS &masonry, PictureS &color, PictureS &no
     inBands( bend );
 }
 
-} // namespace headcount
+} // namespace adinfantry

@@ -7,7 +7,7 @@
 
 #include <string>
 
-namespace headcount
+namespace adinfantry
 {
 
 /**
@@ -51,4 +51,4 @@ int tuneMarch( int players, int grade, int games );
  */
 int printMarch( int players, int games );
 
-} // namespace headcount
+} // namespace adinfantry

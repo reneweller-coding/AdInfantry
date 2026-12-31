@@ -5,7 +5,7 @@ import sys
 import tempfile
 
 root = os.path.dirname( os.path.dirname( os.path.abspath( __file__ ) ) )
-exe = os.environ.get( "HEADCOUNT_EXE", os.path.join( root, "bin", "msvc", "Headcount.exe" ) )
+exe = os.environ.get( "ADINFANTRY_EXE", os.path.join( root, "bin", "msvc", "AdInfantry.exe" ) )
 seconds = sys.argv[1] if len( sys.argv ) > 1 else "4"
 with tempfile.TemporaryDirectory() as folder:
     for size, graphics in ( ( "1920x1080", 2 ), ( "3840x2160", 2 ), ( "1280x800", 1 ), ( "1280x800", 0 ) ):

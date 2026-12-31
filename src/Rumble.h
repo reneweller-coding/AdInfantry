@@ -7,7 +7,7 @@
  */
 #pragma once
 
-namespace headcount
+namespace adinfantry
 {
 
 /** @brief Finds the gamepads that can vibrate. */
@@ -43,4 +43,4 @@ void rumbleHold( float strong, float weak );
  */
 void rumbleUpdate( float dt );
 
-}   // namespace headcount
+}   // namespace adinfantry

@@ -1,7 +1,7 @@
 """Takes hidden pictures of the game: tools/shots.py OUT_DIR name="arguments" ...
 
 Each picture is one start of the game with its own settings folder, so the player's file stays untouched.
-Run it through the GPU queue: python ../gpu_card.py run --label "Headcount pictures" -- python tools/shots.py ...
+Run it through the GPU queue: python ../gpu_card.py run --label "Ad Infantry pictures" -- python tools/shots.py ...
 """
 import os
 import subprocess
@@ -10,14 +10,14 @@ import tempfile
 import time
 
 root = os.path.dirname( os.path.dirname( os.path.abspath( __file__ ) ) )
-exe = os.environ.get( "HEADCOUNT_EXE", os.path.join( root, "bin", "msvc", "Headcount.exe" ) )
+exe = os.environ.get( "ADINFANTRY_EXE", os.path.join( root, "bin", "msvc", "AdInfantry.exe" ) )
 out = os.path.abspath( sys.argv[1] )
 os.makedirs( out, exist_ok = True )
 bad = 0
 with tempfile.TemporaryDirectory() as settings:
-    if os.environ.get( "HEADCOUNT_SETTINGS" ):
+    if os.environ.get( "ADINFANTRY_SETTINGS" ):
         with open( os.path.join( settings, "settings.ini" ), "w", encoding = "utf-8" ) as f:
-            f.write( os.environ["HEADCOUNT_SETTINGS"].replace( ";", "\n" ) + "\n" )
+            f.write( os.environ["ADINFANTRY_SETTINGS"].replace( ";", "\n" ) + "\n" )
     for a in sys.argv[2:]:
         name, args = a.split( "=", 1 )
         t = time.time()

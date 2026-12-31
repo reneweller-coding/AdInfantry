@@ -5,7 +5,7 @@
  * How the numbers hang together: a column in close order (0.46 m) brings about 53 heads per metre, at 2.3 m/s about 120
  * heads a second. One soldier fires five times a second, so some 25 soldiers hold red caps, 100 the orange ones, 400 the
  * black ones and 1600 the gold ones. A level is written as a shape (how the column's hit points and the gates grow); its
- * limits (`Headcount --tune`) say how far the hit points can be raised, graded() picks the grades below them. What the
+ * limits (`AdInfantry --tune`) say how far the hit points can be raised, graded() picks the grades below them. What the
  * second and the third star ask for comes from `--par`; tools/put_limits.py writes both in here.
  *
  * @author Rene Weller
@@ -16,7 +16,7 @@
 #include <cmath>
 #include <random>
 
-namespace headcount
+namespace adinfantry
 {
 
 namespace
@@ -382,4 +382,4 @@ LevelS dailyLevel( int day )
     return l;
 }
 
-} // namespace headcount
+} // namespace adinfantry

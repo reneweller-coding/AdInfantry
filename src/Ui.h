@@ -9,7 +9,7 @@
 
 #include <string>
 
-namespace headcount
+namespace adinfantry
 {
 
 /// Text alignment.
@@ -74,4 +74,4 @@ void star( float x, float y, float radius, bool full );
 /// 12345 -> 12.345 (German) or 12,345.
 std::string grouped( long long n );
 
-} // namespace headcount
+} // namespace adinfantry

@@ -12,7 +12,7 @@
 #include <cstdio>
 #include <ctime>
 
-namespace headcount
+namespace adinfantry
 {
 
 const char *gradeName( int g )
@@ -384,7 +384,7 @@ bool taskIsLimit( TaskE task )
 
 std::string dailyText( int day, const RunS &run, int players )
 {
-    std::string s = "Headcount " + dayText( day ) + L( ": Welle ", ": wave " ) + std::to_string( run.m_wave );
+    std::string s = "Ad Infantry " + dayText( day ) + L( ": Welle ", ": wave " ) + std::to_string( run.m_wave );
     if ( players > 1 ) s += L( " zu zweit", ", two players" );
     return s + "\n" + grouped( run.m_kills ) + L( " Gegner in ", " enemies in " ) + clockText( run.m_time ) + "  (" + modNames( dailyLevel( day ).m_mods ) + ")";
 }
@@ -418,4 +418,4 @@ int today()
     return ( t.tm_year + 1900 ) * 10000 + ( t.tm_mon + 1 ) * 100 + t.tm_mday;
 }
 
-} // namespace headcount
+} // namespace adinfantry

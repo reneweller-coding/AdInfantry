@@ -1,4 +1,4 @@
-r"""Makes HEADCOUNT's music: tools/music.json -> the AudioGenerator's soundtrack mode (ACE-Step 1.5, local on the
+r"""Makes AD INFANTRY's music: tools/music.json -> the AudioGenerator's soundtrack mode (ACE-Step 1.5, local on the
 GPU) -> work/music, then every cue's takes levelled to one loudness, chained into one loop (take 1, take 2: each take
 whole bars long, the next one coming in under an equal-power crossfade of whole beats before the bar line), resampled
 to the engine's 44.1 kHz and written as OGG Vorbis to assets/music/<cue>.ogg. The game streams that file looping
@@ -11,7 +11,7 @@ take that ends most clearly, its ring-out faded. Taken from Evergreen Open's too
 
 Every GPU run goes through the GPU card (several sessions share the card):
 
-    python G:\Tools\Games\gpu_card.py run --label "Headcount music" --timeout 14400 -- ^
+    python G:\Tools\Games\gpu_card.py run --label "Ad Infantry music" --timeout 14400 -- ^
         G:\Tools\PythonSkripts\AudioGenerator\venv\Scripts\python.exe tools\make_music.py
 
 The generator runs below normal priority, its library copy goes to work/music/library (the generator's own folder

@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace headcount
+namespace adinfantry
 {
 
 namespace
@@ -844,4 +844,4 @@ MeshBuilder bombMesh()
     return m;
 }
 
-} // namespace headcount
+} // namespace adinfantry

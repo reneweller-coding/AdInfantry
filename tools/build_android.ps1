@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds Headcount for Android (NDK, raylib's Android platform) and packs bin\android\Headcount.apk.
+    Builds Ad Infantry for Android (NDK, raylib's Android platform) and packs bin\android\AdInfantry.apk.
 
 .DESCRIPTION
     .\tools\build_android.ps1 [-Debuggable] [-Abi arm64-v8a,x86_64] [-Install SERIAL] [-Fresh] [-Jobs n]
@@ -12,7 +12,7 @@
     -Jobs       parallel compile jobs (default 8)
 
     No Gradle: aapt2 links the manifest and the resources, the assets and the libraries are added to the zip, zipalign
-    aligns it, apksigner signs it with a key of its own, made once by keytool into keys\test.keystore (git-ignored; an
+    aligns it, apksigner signs it with a key of its own, made once by keytool into keys\adinfantry.keystore (git-ignored; an
     update installs over the old version only with the same key, so keep that file). A shop needs a key of the
     publisher's instead.
     Version: from CMakeLists.txt; 1.2.3 has the code 10203. The assets travel as assets/assets/... so that assetsDir()
@@ -41,20 +41,20 @@ if (-not $env:JAVA_HOME) { $env:JAVA_HOME = "C:\Android-Buildtools\jdk17" }
 $sdk = $env:ANDROID_HOME
 $ndk = Get-ChildItem (Join-Path $sdk "ndk") -Directory | Sort-Object Name | Select-Object -Last 1
 if (-not $ndk) { throw "no NDK in $sdk\ndk" }
-$env:HEADCOUNT_NDK = $ndk.FullName
+$env:ADINFANTRY_NDK = $ndk.FullName
 $buildTools = Get-ChildItem (Join-Path $sdk "build-tools") -Directory | Sort-Object { [version]$_.Name } | Select-Object -Last 1
 $androidJar = Join-Path $sdk "platforms\android-34\android.jar"
 if (-not (Test-Path $androidJar)) { throw "missing $androidJar" }
-if (-not $env:HEADCOUNT_NINJA) {
+if (-not $env:ADINFANTRY_NINJA) {
     $ninja = (Get-Command ninja -ErrorAction SilentlyContinue).Source
     if (-not $ninja) {
         $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
         $ninja = Join-Path $vs "Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe"
     }
-    $env:HEADCOUNT_NINJA = $ninja
+    $env:ADINFANTRY_NINJA = $ninja
 }
-if (-not (Test-Path $env:HEADCOUNT_NINJA)) { throw "no ninja ($env:HEADCOUNT_NINJA)" }
-$found = Select-String -Path (Join-Path $root "CMakeLists.txt") -Pattern 'project\( Headcount VERSION (\d+)\.(\d+)\.(\d+)' | Select-Object -First 1
+if (-not (Test-Path $env:ADINFANTRY_NINJA)) { throw "no ninja ($env:ADINFANTRY_NINJA)" }
+$found = Select-String -Path (Join-Path $root "CMakeLists.txt") -Pattern 'project\( AdInfantry VERSION (\d+)\.(\d+)\.(\d+)' | Select-Object -First 1
 if (-not $found) { throw "no version in CMakeLists.txt" }
 $v = $found.Matches[0].Groups
 $versionName = "$($v[1].Value).$($v[2].Value).$($v[3].Value)"
@@ -74,7 +74,7 @@ try {
         if (-not (Test-Path $lib)) { throw "no library: $lib" }
         $symbols = Join-Path $root "bin\android\symbols\$a"
         New-Item -ItemType Directory -Force $symbols | Out-Null
-        $llvm = Join-Path $env:HEADCOUNT_NDK "toolchains\llvm\prebuilt\windows-x86_64\bin"
+        $llvm = Join-Path $env:ADINFANTRY_NDK "toolchains\llvm\prebuilt\windows-x86_64\bin"
         Invoke-Tool (Join-Path $llvm "llvm-objcopy.exe") @("--only-keep-debug", $lib, (Join-Path $symbols "libmain.debug"))
         $small = Join-Path $root "build\$preset\libmain.stripped.so"
         Invoke-Tool (Join-Path $llvm "llvm-strip.exe") @("--strip-unneeded", "-o", $small, $lib)
@@ -121,6 +121,9 @@ try {
             $rel = $f.FullName.Substring($assetRoot.Length + 1).Replace("\", "/")
             [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, "assets/assets/$rel", [System.IO.Compression.CompressionLevel]::Optimal)
         }
+        foreach ($t in @(@("LICENSE", "LICENSE.txt"), @("package\CREDITS.txt", "CREDITS.txt"))) {
+            [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $root $t[0]), "assets/$($t[1])", [System.IO.Compression.CompressionLevel]::Optimal)
+        }
         [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $dex, "classes.dex", [System.IO.Compression.CompressionLevel]::Optimal)
         foreach ($a in $libs.Keys) {
             [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $libs[$a], "lib/$a/libmain.so", [System.IO.Compression.CompressionLevel]::Optimal)
@@ -129,17 +132,17 @@ try {
 
     # 4. Align and sign.
     Invoke-Tool (Join-Path $buildTools.FullName "zipalign.exe") @("-f", "-p", "4", $unaligned, $aligned)
-    $keystore = Join-Path $root "keys\test.keystore"
+    $keystore = Join-Path $root "keys\adinfantry.keystore"
     if (-not (Test-Path $keystore)) {
         New-Item -ItemType Directory -Force (Split-Path $keystore) | Out-Null
         Invoke-Tool (Join-Path $env:JAVA_HOME "bin\keytool.exe") @("-genkeypair", "-keystore", $keystore, "-storepass", "android", "-keypass", "android",
-            "-alias", "test", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-dname", "CN=Headcount Test")
+            "-alias", "adinfantry", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-dname", "CN=Ad Infantry")
     }
-    $out = Join-Path $root "bin\android\Headcount.apk"
+    $out = Join-Path $root "bin\android\AdInfantry.apk"
     New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
-    Invoke-Tool (Join-Path $buildTools.FullName "apksigner.bat") @("sign", "--ks", $keystore, "--ks-pass", "pass:android", "--ks-key-alias", "test", "--out", $out, $aligned)
+    Invoke-Tool (Join-Path $buildTools.FullName "apksigner.bat") @("sign", "--ks", $keystore, "--ks-pass", "pass:android", "--ks-key-alias", "adinfantry", "--out", $out, $aligned)
     Remove-Item "$out.idsig" -ErrorAction SilentlyContinue
-    Write-Host ("apk: {0} ({1:N1} MB), version {2} ({3}), test key" -f $out, ((Get-Item $out).Length / 1MB), $versionName, $versionCode)
+    Write-Host ("apk: {0} ({1:N1} MB), version {2} ({3})" -f $out, ((Get-Item $out).Length / 1MB), $versionName, $versionCode)
     if ($Install) { Invoke-Tool (Join-Path $sdk "platform-tools\adb.exe") @("-s", $Install, "install", "-r", $out) }
 } finally {
     Pop-Location

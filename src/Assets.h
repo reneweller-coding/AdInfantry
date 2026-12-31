@@ -7,7 +7,7 @@
 
 #include <string>
 
-namespace headcount
+namespace adinfantry
 {
 
 /**
@@ -21,4 +21,4 @@ const unsigned char *embeddedAsset( const char *name, int *size );
 /// @return the assets folder beside the program, else the one of the source tree
 std::string assetsDir();
 
-} // namespace headcount
+} // namespace adinfantry

@@ -26,7 +26,7 @@
 #include <unistd.h>
 #endif
 
-namespace headcount
+namespace adinfantry
 {
 
 namespace
@@ -209,4 +209,4 @@ void rumbleUpdate( float dt )
     }
 }
 
-}   // namespace headcount
+}   // namespace adinfantry

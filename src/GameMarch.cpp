@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace headcount
+namespace adinfantry
 {
 
 void Game::beginMarch()
@@ -243,4 +243,4 @@ void Game::drawMarchEnd()
     else open( PageE::MARCH );
 }
 
-} // namespace headcount
+} // namespace adinfantry

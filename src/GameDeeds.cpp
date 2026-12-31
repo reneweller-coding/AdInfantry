@@ -15,7 +15,7 @@
 #include <cmath>
 #include <cstdio>
 
-namespace headcount
+namespace adinfantry
 {
 
 bool Game::own() const
@@ -151,4 +151,4 @@ void Game::drawDeeds()
     }
 }
 
-} // namespace headcount
+} // namespace adinfantry

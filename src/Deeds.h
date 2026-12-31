@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace headcount
+namespace adinfantry
 {
 
 /// The achievements in the order of their page.
@@ -64,4 +64,4 @@ struct StatLineS
 /// @return the statistics page's lines
 std::vector<StatLineS> statLines( const SettingsS &s );
 
-} // namespace headcount
+} // namespace adinfantry

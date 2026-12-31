@@ -5,7 +5,7 @@
  */
 #pragma once
 
-namespace headcount
+namespace adinfantry
 {
 
 /**
@@ -43,4 +43,4 @@ private:
     float m_pause = 20.0f;   ///< the next ban's length
 };
 
-} // namespace headcount
+} // namespace adinfantry

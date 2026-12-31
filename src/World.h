@@ -16,7 +16,7 @@
 #include <random>
 #include <vector>
 
-namespace headcount
+namespace adinfantry
 {
 
 constexpr float LaneHalf    = 5.5f;     ///< half the width of the crowd's lane
@@ -501,4 +501,4 @@ private:
     static int             rowOf( float s );
 };
 
-} // namespace headcount
+} // namespace adinfantry

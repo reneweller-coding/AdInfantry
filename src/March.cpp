@@ -15,7 +15,7 @@
 #include <cmath>
 #include <random>
 
-namespace headcount
+namespace adinfantry
 {
 
 namespace
@@ -128,4 +128,4 @@ void arrive( MarchS &march, const World &world )
     for ( int p = 0; p < march.m_players; p++ ) march.m_pack[p].m_soldiers = std::max( 1, ( all + ( p == 0 ? march.m_players - 1 : 0 ) ) / march.m_players );
 }
 
-} // namespace headcount
+} // namespace adinfantry

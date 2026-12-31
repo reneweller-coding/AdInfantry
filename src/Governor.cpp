@@ -7,7 +7,7 @@
 
 #include <algorithm>
 
-namespace headcount
+namespace adinfantry
 {
 
 void Governor::start( int level )
@@ -51,4 +51,4 @@ int Governor::frame( float dt, float work, float budget )
     return m_level;
 }
 
-} // namespace headcount
+} // namespace adinfantry

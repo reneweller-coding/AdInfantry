@@ -1,13 +1,13 @@
-HEADCOUNT @VERSION@
-Ein Trupp Blauer gegen eine Schlucht voller Roter: Tore einsammeln, Sperren zerschießen, überleben.
+AD INFANTRY @VERSION@
+Du kennst die Werbung. Das hier ist das Spiel: ein Trupp Blauer gegen eine Schlucht voller Roter.
 
 
 STARTEN
 
-  Windows:     den ganzen Ordner auspacken, dann Headcount.exe starten.
-  Linux:       den ganzen Ordner auspacken, dann ./Headcount starten.
-  Steam Deck:  im Desktop-Modus auspacken und Headcount als "Steam-fremdes Spiel" hinzufügen.
-  Android:     Headcount-@VERSION@-android.apk aufs Handy kopieren und dort antippen. Android fragt dabei, ob die App,
+  Windows:     den ganzen Ordner auspacken, dann AdInfantry.exe starten.
+  Linux:       den ganzen Ordner auspacken, dann ./AdInfantry starten.
+  Steam Deck:  im Desktop-Modus auspacken und AdInfantry als "Steam-fremdes Spiel" hinzufügen.
+  Android:     AdInfantry-@VERSION@-android.apk aufs Handy kopieren und dort antippen. Android fragt dabei, ob die App,
                mit der du die Datei öffnest, etwas installieren darf. Nötig ist Android 8 oder neuer.
 
   Der Ordner "assets" (die Musik) gehört neben das Programm. Installiert wird nichts.
@@ -96,8 +96,14 @@ GRAFIK
   "Automatisch" nimmt Einzelheiten weg, sobald die Bildrate einbricht, und bringt sie zurück, wenn wieder Luft ist.
 
 
+LIZENZ
+
+  Ad Infantry ist kostenlos und quelloffen (MIT-Lizenz, LICENSE.txt). Woraus es gemacht ist, steht in CREDITS.txt.
+  Quelltext und neue Fassungen: https://github.com/reneweller-coding/AdInfantry
+
+
 SPIELSTAND
 
-  Windows:     %APPDATA%\Headcount
-  Linux/Deck:  ~/.config/headcount
+  Windows:     %APPDATA%\AdInfantry
+  Linux/Deck:  ~/.config/adinfantry
   Android:     in der App selbst; wer sie deinstalliert, löscht ihn

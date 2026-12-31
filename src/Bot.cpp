@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace headcount
+namespace adinfantry
 {
 
 float Bot::worth( const World &world, const GateS &g ) const
@@ -213,4 +213,4 @@ int Bot::route( const MarchS &march )
     return best;
 }
 
-} // namespace headcount
+} // namespace adinfantry

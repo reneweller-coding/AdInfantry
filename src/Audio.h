@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace headcount
+namespace adinfantry
 {
 
 enum class SoundE
@@ -29,6 +29,14 @@ class Audio
 public:
     /// Computes the sounds. @param[in] musicDir where the music lies; it may be missing
     void init( const std::string &musicDir );
+
+    /// Computes the sounds and mixes them itself, without a device and without music: pull() gives the mix (a film). In place of init()
+    void initOffline();
+
+    /// Mixes the next samples. @param[in,out] out left and right in turn, added to @param[in] frames pairs
+    void pull( float *out, unsigned frames );
+
+    static constexpr unsigned Rate = 44100;   ///< samples per second
     void shutdown();
 
     /// @param[in] music 0..10 @param[in] sound 0..10
@@ -69,7 +77,18 @@ private:
     };
     void add( SoundE which, const std::vector<float> &samples, int voices, float gap );
 
+    /// A sound that is running in the offline mix.
+    struct TakeS
+    {
+        size_t m_raw = 0;
+        double m_at = 0.0;
+        float  m_step = 1.0f, m_left = 0.0f, m_right = 0.0f;
+    };
+
     bool                            m_ready = false;
+    bool                            m_offline = false;
+    std::vector<TakeS>              m_takes;
+    double                          m_marchAt = 0.0;
     VoiceS                          m_voices[int( SoundE::COUNT )];
     std::vector<std::vector<float>> m_raw;
     Sound                           m_march{};
@@ -84,4 +103,4 @@ private:
     bool                            m_warned = false;    ///< of the runners on their way
 };
 
-} // namespace headcount
+} // namespace adinfantry

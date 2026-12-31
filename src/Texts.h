@@ -12,7 +12,7 @@
 
 #include <string>
 
-namespace headcount
+namespace adinfantry
 {
 
 const char *gradeName( int grade );
@@ -62,4 +62,4 @@ std::string dayText( int day );
 /// @return today's date as a number, 20261230
 int today();
 
-} // namespace headcount
+} // namespace adinfantry

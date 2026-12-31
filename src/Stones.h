@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace headcount
+namespace adinfantry
 {
 
 /// A square picture that repeats, RGBA.
@@ -38,4 +38,4 @@ struct MasonryS
  */
 void layStones( int size, const MasonryS &masonry, PictureS &color, PictureS &normal );
 
-} // namespace headcount
+} // namespace adinfantry

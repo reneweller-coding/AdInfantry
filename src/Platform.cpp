@@ -21,7 +21,7 @@
 extern "C" struct android_app *GetAndroidApp( void );
 #endif
 
-namespace headcount
+namespace adinfantry
 {
 
 #if defined( __ANDROID__ )
@@ -70,7 +70,7 @@ struct JniS
     {
         if ( !m_env->ExceptionCheck() ) return;
         m_env->ExceptionClear();
-        __android_log_print( ANDROID_LOG_WARN, "Headcount", "%s threw", what );
+        __android_log_print( ANDROID_LOG_WARN, "AdInfantry", "%s threw", what );
     }
 };
 
@@ -152,7 +152,7 @@ bool dataExists( const std::string &file )
 std::string testOptions()
 {
     char value[PROP_VALUE_MAX] = {};
-    __system_property_get( "debug.headcount", value );
+    __system_property_get( "debug.adinfantry", value );
     return value;
 }
 
@@ -205,4 +205,4 @@ std::string testOptions()
 
 #endif
 
-} // namespace headcount
+} // namespace adinfantry

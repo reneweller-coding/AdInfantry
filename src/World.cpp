@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace headcount
+namespace adinfantry
 {
 
 namespace
@@ -1861,4 +1861,4 @@ void World::moveDoors( float dt )
     if ( t < before ) emit( EventE::DOOR, -2.7f, DoorAt );
 }
 
-} // namespace headcount
+} // namespace adinfantry

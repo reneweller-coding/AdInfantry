@@ -4,6 +4,7 @@
  * @author Rene Weller
  */
 #include "Assets.h"
+#include "Film.h"
 #include "Game.h"
 #include "Lang.h"
 #include "Platform.h"
@@ -30,7 +31,7 @@ __declspec( dllexport ) int           AmdPowerXpressRequestHighPerformance = 1;
 }
 #endif
 
-namespace headcount
+namespace adinfantry
 {
 
 std::string assetsDir()
@@ -38,15 +39,15 @@ std::string assetsDir()
     if ( onAndroid() ) return "assets";   // inside the package
     const std::string beside = std::string( GetApplicationDirectory() ) + "assets";
     std::error_code   ec;
-    return std::filesystem::is_directory( beside, ec ) ? beside : std::string( HEADCOUNT_ROOT ) + "/assets";
+    return std::filesystem::is_directory( beside, ec ) ? beside : std::string( ADINFANTRY_ROOT ) + "/assets";
 }
 
-} // namespace headcount
+} // namespace adinfantry
 
 namespace
 {
 
-const char *const Help = R"(Headcount - a gate shooter
+const char *const Help = R"(Ad Infantry - a gate shooter
 
   --windowed, --fullscreen, --size WxH, --lang de|en, --graphics 0..3 (3 automatic), --mute, --settings-dir DIR
   --level N, --stage N, --endless, --daily [YYYYMMDD], --grade 0..2, --players 1|2   start at once
@@ -57,6 +58,7 @@ const char *const Help = R"(Headcount - a gate shooter
             --march-par, --march-tune [--grade G] [--players N] [--seeds N]
   Pictures: --screenshot FILE.png [--shot-at S] [--shot-every S --shots N] [--skip S] [--count N[,N]] [--give 5,6,7]
             [--page levels|march|route|endless|daily|cards|upgrades|deeds|stats|options|help..help4|pause|result] [--view 1..12] [--today YYYYMMDD]
+  Film:     --film SOUND.f32 --quit-after S   raw pictures to the standard output, the sound into the file (tools/make_video.py)
   Keys:     --driven --settings-dir DIR   hidden window that takes keys (tools/drive.py)
   Also:     --bench S, --quit-after S, --sounds DIR, --version, --help
 )";
@@ -65,7 +67,7 @@ const char *const Help = R"(Headcount - a gate shooter
 
 int main( int argc, char **argv )
 {
-    using namespace headcount;
+    using namespace adinfantry;
     LaunchS     launch;
     bool        sim = false, par = false, tune = false, marchPar = false, marchTune = false;
     std::string suite;
@@ -76,7 +78,7 @@ int main( int argc, char **argv )
     if ( onAndroid() )
     {
         std::istringstream options( testOptions() );
-        words.push_back( "Headcount" );
+        words.push_back( "AdInfantry" );
         for ( std::string word; options >> word; ) words.push_back( word );
         for ( std::string &word : words ) pointers.push_back( word.data() );
         argc = int( pointers.size() );
@@ -98,7 +100,7 @@ int main( int argc, char **argv )
         }
         else if ( a == "--version" )
         {
-            std::printf( "Headcount %s\n", HEADCOUNT_VERSION );
+            std::printf( "Ad Infantry %s\n", ADINFANTRY_VERSION );
             return 0;
         }
         else if ( a == "--sim" ) sim = true;
@@ -132,6 +134,7 @@ int main( int argc, char **argv )
         else if ( a == "--bench" ) launch.m_bench = float( std::atof( next() ) );
         else if ( a == "--quit-after" ) launch.m_quitAfter = float( std::atof( next() ) );
         else if ( a == "--sounds" ) launch.m_sounds = next();
+        else if ( a == "--film" ) launch.m_film = next();
         else if ( a == "--mute" ) launch.m_mute = true;
         else if ( a == "--driven" ) launch.m_driven = true;
         else if ( a == "--windowed" ) launch.m_fullscreen = 0;
@@ -155,13 +158,14 @@ int main( int argc, char **argv )
     if ( sim ) return runChecks( suite, launch.m_settingsDir );
 
     // Test runs stay hidden: no window over the user's work, no sound, no keys.
-    launch.m_hidden = !launch.m_screenshot.empty() || launch.m_bench > 0.0f || launch.m_quitAfter > 0.0f || !launch.m_sounds.empty();
+    launch.m_hidden = !launch.m_screenshot.empty() || launch.m_bench > 0.0f || launch.m_quitAfter > 0.0f || !launch.m_sounds.empty() || !launch.m_film.empty();
+    if ( !launch.m_film.empty() ) filmTakeOutput();
     if ( launch.m_driven && launch.m_settingsDir.empty() )
     {
         std::printf( "--driven needs --settings-dir: it must not touch the player's file\n" );
         return 2;
     }
-    if ( launch.m_hidden || launch.m_driven ) launch.m_mute = true;
+    if ( launch.m_hidden || launch.m_driven ) launch.m_mute = launch.m_film.empty();   // a film mixes its sound without a device
 
     SettingsS         settings;
     const std::string file = settingsFolder( launch.m_settingsDir ) + "/settings.ini";
@@ -175,8 +179,8 @@ int main( int argc, char **argv )
 
     SetTraceLogLevel( LOG_WARNING );
     SetConfigFlags( FLAG_WINDOW_RESIZABLE | ( onAndroid() ? 0 : FLAG_MSAA_4X_HINT ) | ( launch.m_hidden || launch.m_driven ? FLAG_WINDOW_HIDDEN | FLAG_WINDOW_UNFOCUSED : FLAG_VSYNC_HINT ) );
-    if ( onAndroid() ) InitWindow( 0, 0, "Headcount" );   // the whole screen
-    else InitWindow( launch.m_width > 0 ? launch.m_width : 1280, launch.m_height > 0 ? launch.m_height : 720, "Headcount" );
+    if ( onAndroid() ) InitWindow( 0, 0, "Ad Infantry" );   // the whole screen
+    else InitWindow( launch.m_width > 0 ? launch.m_width : 1280, launch.m_height > 0 ? launch.m_height : 720, "Ad Infantry" );
     if ( !IsWindowReady() )
     {
         std::fprintf( stderr, "no window: OpenGL 3.3 is needed\n" );
@@ -207,7 +211,7 @@ int main( int argc, char **argv )
         }
         if ( settings.m_fullscreen ) ToggleBorderlessWindowed();
     }
-    if ( !launch.m_mute || launch.m_driven || !launch.m_sounds.empty() ) InitAudioDevice();   // driven: with the device, but silent
+    if ( launch.m_film.empty() && ( !launch.m_mute || launch.m_driven || !launch.m_sounds.empty() ) ) InitAudioDevice();   // driven: with the device, but silent
     int code = 0;
     {
         Game game( launch, settings, file );
